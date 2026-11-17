@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 // frontend/types/index.ts
 
 export type StatusGizi = 'normal' | 'stunting' | 'wasting' | 'underweight' | 'overweight';
@@ -39,7 +38,6 @@ export interface CatatanPenimbangan {
   zscoreBbtb?: number;
   statusGizi: StatusGizi;
   catatanKader?: string;
-=======
 // frontend/types/index.ts
 
 export type StatusGizi = 'normal' | 'stunting' | 'wasting' | 'underweight' | 'overweight';
@@ -80,5 +78,4 @@ export interface CatatanPenimbangan {
   zscoreBbtb?: number;
   statusGizi: StatusGizi;
   catatanKader?: string;
->>>>>>> b3b2a814d7476d48a33749e4202880bdfc2e4854
 }
