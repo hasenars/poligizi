@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BalitaController;
+use App\Http\Controllers\Api\OrangTuaController;
 use App\Http\Controllers\Api\PenimbanganController;
 
 // Endpoint Publik (Tanpa Token)
@@ -27,4 +28,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/dashboard', [AdminController::class, 'dashboard']);
     Route::post('/simulasi-model', [AdminController::class, 'simulasiModel']);
     Route::get('/simulasi-model/metrics', [AdminController::class, 'metricsModel']);
+
+    // Portal Khusus Role Orang Tua (Terisolasi Per Akun)
+    Route::get('/orang-tua/dashboard', [OrangTuaController::class, 'dashboard']);
+    Route::patch('/orang-tua/notifikasi/{id_notifikasi}/read', [OrangTuaController::class, 'bacaNotifikasi']);
 });
