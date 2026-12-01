@@ -49,7 +49,7 @@ export const SidebarKader: React.FC = () => {
           <div>
             <h1 className="font-bold text-lg text-white tracking-wide">PoliGizi</h1>
             <span className="text-[11px] font-medium bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded-full border border-amber-500/20">
-              Role: Kader
+              Kader
             </span>
           </div>
         </div>

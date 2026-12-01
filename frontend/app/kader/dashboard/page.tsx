@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Users, 
   AlertTriangle, 
@@ -15,10 +15,10 @@ import {
 } from 'lucide-react';
 import { SidebarKader } from '@/components/SidebarKader';
 import { BadgeStatus } from '@/components/ui/Badge';
-import { StatusGizi } from '@/types';
+import type { BalitaPenimbanganDashboard, StatusGizi } from '@/types';
 
 // Dummy data untuk tabel balita penimbangan terkini
-const balitaList = [
+const balitaList: BalitaPenimbanganDashboard[] = [
   {
     id: '1',
     nik: '3271038491020001',
@@ -30,6 +30,7 @@ const balitaList = [
     tb: '81.2 cm',
     lila: '14.5 cm',
     status: 'normal' as StatusGizi,
+    rtRw: 'RT 01 / RW 04',
   },
   {
     id: '2',
@@ -42,6 +43,7 @@ const balitaList = [
     tb: '69.5 cm',
     lila: '11.4 cm',
     status: 'stunting' as StatusGizi,
+    rtRw: 'RT 02 / RW 04',
   },
   {
     id: '3',
@@ -54,6 +56,7 @@ const balitaList = [
     tb: '67.0 cm',
     lila: '10.9 cm',
     status: 'wasting' as StatusGizi,
+    rtRw: 'RT 01 / RW 04',
   },
   {
     id: '4',
@@ -66,6 +69,7 @@ const balitaList = [
     tb: '80.5 cm',
     lila: '11.2 cm',
     status: 'underweight' as StatusGizi,
+    rtRw: 'RT 02 / RW 04',
   },
   {
     id: '5',
@@ -78,6 +82,7 @@ const balitaList = [
     tb: '66.8 cm',
     lila: '13.8 cm',
     status: 'normal' as StatusGizi,
+    rtRw: 'RT 01 / RW 04',
   },
   {
     id: '6',
@@ -90,10 +95,43 @@ const balitaList = [
     tb: '92.0 cm',
     lila: '16.5 cm',
     status: 'overweight' as StatusGizi,
+    rtRw: 'RT 02 / RW 04',
   },
 ];
 
 export default function KaderDashboard() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('');
+  const [selectedRtRw, setSelectedRtRw] = useState('');
+  const [periodePenimbangan, setPeriodePenimbangan] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setPeriodePenimbangan(
+        new Intl.DateTimeFormat('id-ID', {
+          month: 'long',
+          year: 'numeric',
+        }).format(new Date()),
+      );
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredBalita = balitaList.filter((item) => {
+    const matchesSearch = `${item.nama} ${item.nik}`
+      .toLocaleLowerCase('id-ID')
+      .includes(searchQuery.trim().toLocaleLowerCase('id-ID'));
+    const matchesStatus = !selectedStatus || item.status === selectedStatus;
+    const matchesRtRw = !selectedRtRw || item.rtRw === selectedRtRw;
+
+    return matchesSearch && matchesStatus && matchesRtRw;
+  });
+
   return (
     <div className="min-h-screen bg-[#F9FAFB] flex font-sans text-slate-800">
       {/* Sidebar Role Kader */}
@@ -139,7 +177,7 @@ export default function KaderDashboard() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard Pemantauan Gizi Balita</h1>
               <p className="text-xs text-slate-500 mt-1">
-                Posyandu Mawar 04, Kelurahan Sukamaju &bull; Periode Penimbangan Oktober 2024
+                Posyandu Mawar 04, Kelurahan Sukamaju &bull; Periode Penimbangan {periodePenimbangan}
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -261,7 +299,7 @@ export default function KaderDashboard() {
                   <p className="text-xs text-slate-500">Registrasi pengukuran antropometri fisik Posyandu Mawar 04</p>
                 </div>
                 <span className="text-xs font-semibold px-3 py-1 bg-gray-100 text-slate-600 rounded-lg">
-                  248 Data Tercatat
+                  {filteredBalita.length} Data Ditampilkan
                 </span>
               </div>
 
@@ -272,21 +310,34 @@ export default function KaderDashboard() {
                   <input 
                     type="text" 
                     placeholder="Cari nama balita / NIK..." 
+                    aria-label="Cari nama balita atau NIK"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
                     className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-[#00A896] transition-colors"
                   />
                 </div>
-                <select className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                  <option>Semua Status Gizi</option>
-                  <option>Normal</option>
-                  <option>Stunting</option>
-                  <option>Wasting</option>
-                  <option>Underweight</option>
-                  <option>Overweight</option>
+                <select
+                  aria-label="Filter status gizi"
+                  value={selectedStatus}
+                  onChange={(event) => setSelectedStatus(event.target.value)}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]"
+                >
+                  <option value="">Semua Status Gizi</option>
+                  <option value="normal">Normal</option>
+                  <option value="stunting">Stunting</option>
+                  <option value="wasting">Wasting</option>
+                  <option value="underweight">Underweight</option>
+                  <option value="overweight">Overweight</option>
                 </select>
-                <select className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                  <option>Semua RT/RW</option>
-                  <option>RT 01 / RW 04</option>
-                  <option>RT 02 / RW 04</option>
+                <select
+                  aria-label="Filter RT/RW"
+                  value={selectedRtRw}
+                  onChange={(event) => setSelectedRtRw(event.target.value)}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]"
+                >
+                  <option value="">Semua RT/RW</option>
+                  <option value="RT 01 / RW 04">RT 01 / RW 04</option>
+                  <option value="RT 02 / RW 04">RT 02 / RW 04</option>
                 </select>
               </div>
 
@@ -304,7 +355,7 @@ export default function KaderDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50 text-xs">
-                    {balitaList.map((item) => (
+                    {filteredBalita.map((item) => (
                       <tr key={item.id} className="hover:bg-gray-50/80 transition-colors">
                         <td className="py-3.5 px-3">
                           <p className="font-bold text-slate-800">{item.nama}</p>
@@ -326,18 +377,25 @@ export default function KaderDashboard() {
                         </td>
                       </tr>
                     ))}
+                    {filteredBalita.length === 0 && (
+                      <tr>
+                        <td
+                          className="py-8 text-center text-slate-500"
+                          colSpan={6}
+                        >
+                          Tidak ada balita yang cocok dengan pencarian atau filter.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
 
               {/* Table Pagination Info */}
               <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Menampilkan 1-6 dari 248 data balita terdaftar</span>
-                <div className="flex items-center gap-2">
-                  <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50">Sebelumnya</button>
-                  <span className="font-bold text-slate-700">1 / 42</span>
-                  <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Selanjutnya</button>
-                </div>
+                <span>
+                  Menampilkan {filteredBalita.length} dari {balitaList.length} data balita.
+                </span>
               </div>
 
             </div>
@@ -443,50 +501,28 @@ export default function KaderDashboard() {
 
           </div>
 
-          {/* Bottom Banner: Jadwal Penimbangan Berikutnya & Protokol */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-6">
-            
-            {/* Protokol Penanganan */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#00A896] flex items-center justify-center shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Protokol Penanganan Balita 2T (Tidak Naik Berat Badan 2x)</h3>
-                  <p className="text-xs text-slate-500 mt-1">Wajib dirujuk ke Tenaga Gizi Puskesmas untuk konfirmasi konvergensi stunting dan penentuan paket PMT.</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                <span className="text-[11px] text-slate-400">Standar Operasional Prosedur Kemenkes</span>
-                <button className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors">
-                  Unduh SOP
-                </button>
-              </div>
-            </div>
-
-            {/* Jadwal Penimbangan Berikutnya */}
-            <div className="bg-[#00A896] text-white rounded-2xl p-6 shadow-md shadow-[#00A896]/20 flex flex-col justify-between space-y-4">
+          {/* Jadwal Penimbangan Berikutnya */}
+          <div className="pb-6">
+            <div className="bg-[#00A896] text-white rounded-2xl p-8 md:p-10 shadow-md shadow-[#00A896]/20 flex flex-col justify-between space-y-6">
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full text-white">
                     Jadwal Penimbangan Berikutnya
                   </span>
-                  <h3 className="text-lg font-bold mt-2">Rabu, 13 November 2024</h3>
-                  <p className="text-xs text-teal-100 mt-0.5">Balai Warga RW 04 &bull; Pukul 08:30 - 12:00 WIB</p>
+                  <h3 className="text-2xl md:text-3xl font-bold mt-3">Rabu, 13 November 2024</h3>
+                  <p className="text-sm text-teal-100 mt-1">Balai Warga RW 04 &bull; Pukul 08:30 - 12:00 WIB</p>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-white" />
+                <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center">
+                  <Calendar className="w-7 h-7 text-white" />
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-teal-600 text-xs">
+              <div className="flex items-center justify-between pt-4 border-t border-teal-600 text-sm">
                 <span>Target: 250 Balita</span>
-                <button className="px-4 py-2 bg-white text-[#00A896] hover:bg-teal-50 font-bold rounded-xl transition-colors shadow-sm">
+                <button className="px-5 py-2.5 bg-white text-[#00A896] hover:bg-teal-50 font-bold rounded-xl transition-colors shadow-sm">
                   Kirim WhatsApp Blast
                 </button>
               </div>
             </div>
-
           </div>
 
         </div>
