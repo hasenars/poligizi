@@ -8,14 +8,14 @@ import {
   Search, 
   Bell 
 } from 'lucide-react';
-import SidebarKader from '@/components/SidebarKader';
+import { SidebarAdmin } from '@/components/SidebarAdmin';
 
 export default function KaderDashboard() {
   return (
     <div className="min-h-screen bg-[#F0FDF4] text-[#1E293B] flex">
       
       {/* Memanggil Komponen Sidebar Terpisah */}
-      <SidebarKader />
+      <SidebarAdmin />
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 p-6 lg:p-8 overflow-y-auto">
