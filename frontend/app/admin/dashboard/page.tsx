@@ -1,245 +1,425 @@
-import React from 'react';
-import { 
-  Users, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Download, 
-  PlusCircle, 
-  Search, 
-  Bell 
-} from 'lucide-react';
-import { SidebarAdmin } from '@/components/SidebarAdmin';
+"use client";
 
-export default function KaderDashboard() {
+import { useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowUpRight,
+  Baby,
+  Bell,
+  Building2,
+  CheckCircle2,
+  ShieldCheck,
+  Sliders,
+} from "lucide-react";
+import { SidebarAdmin } from "@/components/SidebarAdmin";
+import type { StatusGizi } from "@/types";
+
+interface RekapPosyandu {
+  posyandu: string;
+  totalBalita: number;
+  normal: number;
+  stunting: number;
+  wasting: number;
+  underweight: number;
+  overweight: number;
+}
+
+const dataPosyandu: RekapPosyandu[] = [
+  {
+    posyandu: "Posyandu Mawar 04",
+    totalBalita: 96,
+    normal: 83,
+    stunting: 5,
+    wasting: 3,
+    underweight: 3,
+    overweight: 2,
+  },
+  {
+    posyandu: "Posyandu Melati 02",
+    totalBalita: 78,
+    normal: 67,
+    stunting: 4,
+    wasting: 3,
+    underweight: 2,
+    overweight: 2,
+  },
+  {
+    posyandu: "Posyandu Anggrek 01",
+    totalBalita: 74,
+    normal: 64,
+    stunting: 3,
+    wasting: 3,
+    underweight: 3,
+    overweight: 1,
+  },
+];
+
+const sebaranStatusGizi: Array<{
+  status: StatusGizi;
+  label: string;
+  jumlah: number;
+  persen: number;
+  barClass: string;
+  badgeClass: string;
+}> = [
+  {
+    status: "normal",
+    label: "Normal",
+    jumlah: 214,
+    persen: 86.3,
+    barClass: "bg-[#00A896]",
+    badgeClass: "bg-[#00A896]/10 text-[#008f80]",
+  },
+  {
+    status: "stunting",
+    label: "Stunting",
+    jumlah: 12,
+    persen: 4.8,
+    barClass: "bg-rose-500",
+    badgeClass: "bg-rose-50 text-rose-700",
+  },
+  {
+    status: "wasting",
+    label: "Wasting",
+    jumlah: 9,
+    persen: 3.6,
+    barClass: "bg-amber-400",
+    badgeClass: "bg-amber-50 text-amber-700",
+  },
+  {
+    status: "underweight",
+    label: "Underweight",
+    jumlah: 8,
+    persen: 3.2,
+    barClass: "bg-orange-400",
+    badgeClass: "bg-orange-50 text-orange-700",
+  },
+  {
+    status: "overweight",
+    label: "Overweight",
+    jumlah: 5,
+    persen: 2.0,
+    barClass: "bg-teal-600",
+    badgeClass: "bg-teal-50 text-teal-700",
+  },
+];
+
+export default function AdminDashboardPage() {
+  const [filterPosyandu, setFilterPosyandu] = useState<string>("Semua");
+
+  const posyanduTampil =
+    filterPosyandu === "Semua"
+      ? dataPosyandu
+      : dataPosyandu.filter((item) => item.posyandu === filterPosyandu);
+
+  const totalBalita = posyanduTampil.reduce(
+    (acc, item) => acc + item.totalBalita,
+    0
+  );
+  const totalNormal = posyanduTampil.reduce(
+    (acc, item) => acc + item.normal,
+    0
+  );
+  const totalStunting = posyanduTampil.reduce(
+    (acc, item) => acc + item.stunting,
+    0
+  );
+  const totalPerluAtensi = posyanduTampil.reduce(
+    (acc, item) => acc + item.stunting + item.wasting + item.underweight,
+    0
+  );
+
+  const prevalensiStunting =
+    totalBalita > 0 ? ((totalStunting / totalBalita) * 100).toFixed(1) : "0.0";
+
   return (
-    <div className="min-h-screen bg-[#F0FDF4] text-[#1E293B] flex">
-      
-      {/* Memanggil Komponen Sidebar Terpisah */}
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
       <SidebarAdmin />
 
-      {/* MAIN CONTENT AREA */}
-      <main className="flex-1 p-6 lg:p-8 overflow-y-auto">
-        
-        {/* Top Header Bar */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-              <span>Posyandu</span> / <span>Monitoring Balita</span> / <span className="text-[#00A896] font-semibold">Dashboard Utama</span>
+      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-72 lg:pt-7 lg:pb-10">
+        <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
+          {/* Top Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <span className="font-semibold text-[#008f80]">
+                PoliGizi Admin
+              </span>
+              <span>/</span>
+              <span>Analisis Wilayah</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">Dashboard</span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#1E293B]">Dashboard Pemantauan Gizi Balita</h1>
-            <p className="text-xs text-slate-500 mt-0.5">Posyandu Mawar 04, Kelurahan Sukamaju • Periode Penimbangan Oktober 2024</p>
+
+            <div className="flex items-center gap-3">
+              <button
+                aria-label="Notifikasi"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                type="button"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#00A896]" />
+              </button>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Nakes / Admin</span>
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 shadow-sm transition">
-              <Download className="w-3.5 h-3.5" /> Unduh Rekap Bulanan
-            </button>
-            <button className="flex items-center gap-2 px-4 py-2 bg-[#00A896] text-white text-xs font-semibold rounded-xl hover:bg-[#008f80] shadow-sm transition">
-              <PlusCircle className="w-3.5 h-3.5" /> + Input Penimbangan Baru
-            </button>
-          </div>
-        </div>
+          {/* Header */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Dashboard Monitoring Gizi Se-Wilayah
+              </h1>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Pantau sebaran status gizi balita lintas posyandu, prevalensi
+                stunting, dan aturan deteksi otomatis.
+              </p>
+            </div>
 
-        {/* STATS CARDS GRID */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          
-          {/* Card 1: Total Balita */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-teal-50 flex items-center justify-center text-[#00A896]">
-                <Users className="w-5 h-5" />
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+              <select
+                aria-label="Filter wilayah posyandu"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-700 focus:border-[#00A896] focus:bg-white focus:outline-none sm:w-auto"
+                onChange={(e) => setFilterPosyandu(e.target.value)}
+                value={filterPosyandu}
+              >
+                <option value="Semua">Semua Posyandu (3 Unit)</option>
+                {dataPosyandu.map((p) => (
+                  <option key={p.posyandu} value={p.posyandu}>
+                    {p.posyandu}
+                  </option>
+                ))}
+              </select>
+
+              <Link
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#00A896]/20 transition hover:bg-[#008f80] sm:w-auto"
+                href="/admin/rule-engine"
+              >
+                <Sliders className="h-4 w-4 shrink-0" />
+                <span>Atur Rule Engine</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Kartu Statistik Makro */}
+          <section
+            aria-label="Ringkasan statistik gizi wilayah"
+            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <Baby className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-[#00A896]/10 px-2.5 py-1 text-xs font-semibold text-[#008f80]">
+                  {filterPosyandu === "Semua" ? "Lintas Posyandu" : "Terfilter"}
+                </span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-600">+12 anak baru</span>
-            </div>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Balita Terpantau</p>
-            <h3 className="text-3xl font-extrabold text-[#1E293B] mt-1">248 <span className="text-sm font-normal text-slate-500">Anak</span></h3>
-            <div className="mt-3 pt-3 border-t border-slate-50 flex justify-between items-center text-xs text-slate-500">
-              <span>Target Kehadiran SKDN</span>
-              <span className="font-semibold text-slate-700">94.2%</span>
-            </div>
-          </div>
-
-          {/* Card 2: Prevalensi Stunting */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-rose-50 flex items-center justify-center text-rose-500">
-                <AlertTriangle className="w-5 h-5" />
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Total Balita Terpantau
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {totalBalita}
+                </span>
+                <span className="text-xs font-medium text-slate-500">Anak</span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-600">12 Anak Terindikasi</span>
+              <p className="mt-2 truncate text-xs text-slate-500">
+                Data terintegrasi dari posyandu binaan
+              </p>
             </div>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Prevalensi Stunting</p>
-            <h3 className="text-3xl font-extrabold text-rose-600 mt-1">4.8%</h3>
-            <div className="mt-3 pt-3 border-t border-slate-50 flex justify-between items-center text-xs text-slate-500">
-              <span>Standar Nasional Kemenkes</span>
-              <span className="font-semibold text-rose-600">&lt; 14.0%</span>
-            </div>
-          </div>
 
-          {/* Card 3: Status Gizi Normal */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
-                <CheckCircle2 className="w-5 h-5" />
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <CheckCircle2 className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-[#00A896]/10 px-2.5 py-1 text-xs font-semibold text-[#008f80]">
+                  {totalBalita > 0
+                    ? `${((totalNormal / totalBalita) * 100).toFixed(1)}%`
+                    : "0%"}
+                </span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-600">82.7% Optimal</span>
-            </div>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Status Gizi Normal</p>
-            <h3 className="text-3xl font-extrabold text-[#1E293B] mt-1">205 <span className="text-sm font-normal text-slate-500">Anak</span></h3>
-            <div className="mt-3 pt-3 border-t border-slate-50 flex justify-between items-center text-xs text-slate-500">
-              <span>Pita Hijau Buku KIA</span>
-              <span className="font-semibold text-emerald-600">+18 Bln Ini</span>
-            </div>
-          </div>
-
-          {/* Card 4: Perlu Intervensi Segera */}
-          <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-lg bg-sky-50 flex items-center justify-center text-sky-600">
-                <Bell className="w-5 h-5" />
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Status Gizi Normal
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {totalNormal}
+                </span>
+                <span className="text-xs font-medium text-slate-500">Anak</span>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-600">14 PMT + 4 Rujukan</span>
+              <p className="mt-2 truncate text-xs text-slate-500">
+                Sesuai ambang pertumbuhan normal
+              </p>
             </div>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Perlu Intervensi Segera</p>
-            <h3 className="text-3xl font-extrabold text-sky-600 mt-1">18 <span className="text-sm font-normal text-slate-500">Kasus</span></h3>
-            <div className="mt-3 pt-3 border-t border-slate-50 flex justify-between items-center text-xs text-slate-500">
-              <span>Tindak Lanjut Puskesmas</span>
-              <span className="font-semibold text-rose-600">Prioritas 1</span>
+
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+                  {prevalensiStunting}% Prevalensi
+                </span>
+              </div>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Kasus Stunting
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {totalStunting}
+                </span>
+                <span className="text-xs font-medium text-slate-500">Anak</span>
+              </div>
+              <p className="mt-2 truncate text-xs text-slate-500">
+                Perlu pemantauan Z-Score TB/U rutin
+              </p>
             </div>
-          </div>
 
-        </div>
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <Activity className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                  Intervensi
+                </span>
+              </div>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Perlu Tindak Lanjut Gizi
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {totalPerluAtensi}
+                </span>
+                <span className="text-xs font-medium text-slate-500">Anak</span>
+              </div>
+              <p className="mt-2 truncate text-xs text-slate-500">
+                Stunting, wasting & underweight
+              </p>
+            </div>
+          </section>
 
-        {/* LOWER SECTION: TABLE & SIDE PANEL */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
-          {/* Left / Main Part: Tabel Balita */}
-          <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-100 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          {/* Grid Utama: Sebaran StatusGizi & Rekap Per Posyandu */}
+          <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-12">
+            <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6 xl:col-span-5">
               <div>
-                <h2 className="font-bold text-base text-[#1E293B]">Daftar Balita Penimbangan Terkini</h2>
-                <p className="text-xs text-slate-500">Registrasi pengukuran antropometri fisik Posyandu Mawar 04</p>
+                <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                  Sebaran Kategori StatusGizi
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Distribusi klasifikasi gizi pada populasi terpantau
+                </p>
               </div>
-              <span className="text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1 rounded-lg border border-slate-100">248 Data Tercatat</span>
-            </div>
 
-            {/* Filter & Search Bar */}
-            <div className="flex flex-col sm:flex-row items-center gap-2 mb-4">
-              <div className="relative flex-1 w-full">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input 
-                  type="text" 
-                  placeholder="Cari nama balita / NIK..." 
-                  className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#00A896]/20 focus:border-[#00A896]"
-                />
-              </div>
-              <select className="bg-slate-50 border border-slate-200 text-slate-600 text-xs rounded-xl px-3 py-2 outline-none">
-                <option>Semua Status Gizi</option>
-              </select>
-              <select className="bg-slate-50 border border-slate-200 text-slate-600 text-xs rounded-xl px-3 py-2 outline-none">
-                <option>Semua RT/RW</option>
-              </select>
-            </div>
-
-            {/* Table Mockup */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
-                    <th className="pb-3 px-2">Nama Balita & NIK</th>
-                    <th className="pb-3 px-2">Usia</th>
-                    <th className="pb-3 px-2">Gender</th>
-                    <th className="pb-3 px-2">Tgl Timbang</th>
-                    <th className="pb-3 px-2">Hasil Ukur (BB / TB / LiLA)</th>
-                    <th className="pb-3 px-2">Status Gizi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50 text-xs">
-                  
-                  {/* Row 1 */}
-                  <tr>
-                    <td className="py-3 px-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center font-bold justify-center text-[10px]">MB</div>
-                        <div>
-                          <p className="font-bold text-[#1E293B]">Muhammad Bilal</p>
-                          <p className="text-[10px] text-slate-400">3271038491020001</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 px-2 text-slate-600">18 Bln</td>
-                    <td className="py-3 px-2 text-slate-600">L</td>
-                    <td className="py-3 px-2 text-slate-600">12 Okt 2024</td>
-                    <td className="py-3 px-2 font-mono text-[11px] text-slate-700">10.8 kg • 81.2 cm • 14.5 cm</td>
-                    <td className="py-3 px-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Normal
+              <div className="mt-5 space-y-4">
+                {sebaranStatusGizi.map((item) => (
+                  <div key={item.status}>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-700">
+                        {item.label}
                       </span>
-                    </td>
-                  </tr>
-
-                  {/* Row 2 */}
-                  <tr>
-                    <td className="py-3 px-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center font-bold justify-center text-[10px]">AN</div>
-                        <div>
-                          <p className="font-bold text-[#1E293B]">Aisha Nur Syifa</p>
-                          <p className="text-[10px] text-slate-400">3271038491020087</p>
-                        </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">
+                          {item.jumlah} anak
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}`}
+                        >
+                          {item.persen}%
+                        </span>
                       </div>
-                    </td>
-                    <td className="py-3 px-2 text-slate-600">14 Bln</td>
-                    <td className="py-3 px-2 text-slate-600">P</td>
-                    <td className="py-3 px-2 text-slate-600">12 Okt 2024</td>
-                    <td className="py-3 px-2 font-mono text-[11px] text-slate-700">7.2 kg • 69.5 cm • 11.4 cm</td>
-                    <td className="py-3 px-2">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Stunting
-                      </span>
-                    </td>
-                  </tr>
-
-                </tbody>
-              </table>
-            </div>
-
-          </div>
-
-          {/* Right Part: Distribusi & Peringatan */}
-          <div className="space-y-6">
-            
-            {/* Distribusi Status Gizi */}
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm">
-              <h2 className="font-bold text-base text-[#1E293B] mb-1">Distribusi Status Gizi</h2>
-              <p className="text-xs text-slate-400 mb-4">Standar Baku Antropometri WHO</p>
-
-              <div className="flex items-center justify-center my-4">
-                <div className="w-32 h-32 rounded-full border-8 border-emerald-500 flex flex-col items-center justify-center text-center shadow-inner bg-teal-50/20">
-                  <span className="text-xl font-extrabold text-[#1E293B]">248</span>
-                  <span className="text-[10px] text-slate-400">BALITA TERDATA</span>
-                </div>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${item.barClass}`}
+                        style={{ width: `${Math.min(item.persen * 1.15, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-50 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Normal</span>
-                  <span className="font-bold">205 (82.7%)</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Gizi Kurang</span>
-                  <span className="font-bold">18 (7.3%)</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-full bg-rose-600"></span> Stunting</span>
-                  <span className="font-bold">12 (4.8%)</span>
-                </div>
+              <div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                <Link
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  href="/admin/data-balita"
+                >
+                  <span>Data Balita</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#00A896]/10 px-3.5 py-2 text-xs font-semibold text-[#008f80] transition hover:bg-[#00A896]/20"
+                  href="/admin/laporan"
+                >
+                  <span>Buat Laporan</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
-            </div>
+            </section>
 
+            <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6 xl:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                    Rekapitulasi per Posyandu
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Perbandingan jumlah balita dan kasus gizi lintas unit layanan
+                  </p>
+                </div>
+                <Building2 className="h-5 w-5 text-[#008f80]" />
+              </div>
+
+              <div className="mt-4 w-full overflow-x-auto">
+                <table className="w-full min-w-[600px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="py-3 pr-3">Posyandu</th>
+                      <th className="px-3 py-3">Total</th>
+                      <th className="px-3 py-3">Normal</th>
+                      <th className="px-3 py-3">Stunting</th>
+                      <th className="px-3 py-3">Wasting</th>
+                      <th className="py-3 pl-3 text-right">Under/Over</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {posyanduTampil.map((row) => (
+                      <tr
+                        className="transition hover:bg-slate-50/80"
+                        key={row.posyandu}
+                      >
+                        <td className="py-3.5 pr-3 font-bold text-slate-900 whitespace-nowrap">
+                          {row.posyandu}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-bold text-slate-800 whitespace-nowrap">
+                          {row.totalBalita}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-[#008f80] whitespace-nowrap">
+                          {row.normal}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-rose-600 whitespace-nowrap">
+                          {row.stunting}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-amber-700 whitespace-nowrap">
+                          {row.wasting}
+                        </td>
+                        <td className="py-3.5 pl-3 text-right text-xs text-slate-600 whitespace-nowrap">
+                          {row.underweight} / {row.overweight}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </div>
-
         </div>
-
       </main>
     </div>
   );
