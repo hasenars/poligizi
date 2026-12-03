@@ -1,497 +1,592 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { 
-  Users, 
-  PlusCircle, 
-  Search, 
-  Eye, 
-  Edit3, 
-  Trash2, 
-  Download, 
-  X, 
-  Baby, 
-  Calendar, 
-  MapPin, 
-  User, 
-  Activity, 
-  FileSpreadsheet,
-  CheckCircle2
-} from 'lucide-react';
-import { SidebarKader } from '@/components/SidebarKader';
-import { BadgeStatus } from '@/components/ui/Badge';
-import { StatusGizi } from '@/types';
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  Baby,
+  Bell,
+  Download,
+  Eye,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { SidebarKader } from "@/components/SidebarKader";
 
-// Dummy Data Balita
-const initialBalitaList = [
+type StatusGiziBalita =
+  | "Normal Gizi Baik"
+  | "Risiko Stunting"
+  | "Indikasi Stunting"
+  | "Underweight (BB Kurang)"
+  | "Overweight (Gizi Lebih)";
+
+interface DataBalitaItem {
+  id: string;
+  nama: string;
+  nik: string;
+  jenisKelamin: "L" | "P";
+  usiaBulan: number;
+  namaOrangTua: string;
+  rtRw: string;
+  tanggalUkur: string;
+  bbKg: number;
+  tbCm: number;
+  lilaCm: number;
+  status: StatusGiziBalita;
+}
+
+const dataBalitaAwal: DataBalitaItem[] = [
   {
-    id: '1',
-    nik: '3271038491020001',
-    nama: 'Muhammad Bilal Al-Fatih',
-    gender: 'L',
-    tglLahir: '12 Okt 2022',
-    usia: '24 Bln',
-    namaIbu: 'Ny. Rahmawati',
-    nikIbu: '3271035510880002',
-    rtRw: 'RT 02 / RW 04',
-    bbTerakhir: '9.80 kg',
-    tbTerakhir: '80.5 cm',
-    lilaTerakhir: '12.8 cm',
-    tglTimbangTerakhir: '12 Okt 2024',
-    status: 'stunting' as StatusGizi,
+    id: "BLT-001",
+    nama: "Muhammad Bilal Al-Fatih",
+    nik: "3271038491020001",
+    jenisKelamin: "L",
+    usiaBulan: 24,
+    namaOrangTua: "Ny. Rahmawati",
+    rtRw: "RT 02 / RW 04",
+    tanggalUkur: "12 Okt 2026",
+    bbKg: 9.8,
+    tbCm: 80.5,
+    lilaCm: 13.9,
+    status: "Indikasi Stunting",
   },
   {
-    id: '2',
-    nik: '3271035512210003',
-    nama: 'Aisyah Putri Azzahra',
-    gender: 'P',
-    tglLahir: '15 Apr 2023',
-    usia: '18 Bln',
-    namaIbu: 'Ny. Nurul Hidayah',
-    nikIbu: '3271036204900001',
-    rtRw: 'RT 01 / RW 04',
-    bbTerakhir: '10.20 kg',
-    tbTerakhir: '82.0 cm',
-    lilaTerakhir: '14.5 cm',
-    tglTimbangTerakhir: '12 Okt 2024',
-    status: 'normal' as StatusGizi,
+    id: "BLT-002",
+    nama: "Aisyah Putri Maharani",
+    nik: "3271038491020002",
+    jenisKelamin: "P",
+    usiaBulan: 18,
+    namaOrangTua: "Ny. Nurul Hidayah",
+    rtRw: "RT 01 / RW 04",
+    tanggalUkur: "12 Okt 2026",
+    bbKg: 10.2,
+    tbCm: 82.0,
+    lilaCm: 14.5,
+    status: "Normal Gizi Baik",
   },
   {
-    id: '3',
-    nik: '3271031908220005',
-    nama: 'Kenzo Alvaro Daniswara',
-    gender: 'L',
-    tglLahir: '10 Agt 2022',
-    usia: '26 Bln',
-    namaIbu: 'Ny. Dian Kusuma',
-    nikIbu: '3271034109890004',
-    rtRw: 'RT 03 / RW 04',
-    bbTerakhir: '10.50 kg',
-    tbTerakhir: '86.2 cm',
-    lilaTerakhir: '13.0 cm',
-    tglTimbangTerakhir: '10 Okt 2024',
-    status: 'underweight' as StatusGizi,
+    id: "BLT-003",
+    nama: "Raka Pratama Wijaya",
+    nik: "3271038491020003",
+    jenisKelamin: "L",
+    usiaBulan: 26,
+    namaOrangTua: "Ny. Dian Kusuma",
+    rtRw: "RT 03 / RW 04",
+    tanggalUkur: "10 Okt 2026",
+    bbKg: 10.5,
+    tbCm: 86.2,
+    lilaCm: 13.6,
+    status: "Underweight (BB Kurang)",
   },
   {
-    id: '4',
-    nik: '3271034403230002',
-    nama: 'Nathania Queensha',
-    gender: 'P',
-    tglLahir: '03 Mar 2023',
-    usia: '19 Bln',
-    namaIbu: 'Ny. Erna Susanti',
-    nikIbu: '3271035212910003',
-    rtRw: 'RT 01 / RW 04',
-    bbTerakhir: '13.40 kg',
-    tbTerakhir: '81.0 cm',
-    lilaTerakhir: '16.2 cm',
-    tglTimbangTerakhir: '08 Okt 2024',
-    status: 'overweight' as StatusGizi,
+    id: "BLT-004",
+    nama: "Nadia Khairunnisa",
+    nik: "3271038491020004",
+    jenisKelamin: "P",
+    usiaBulan: 19,
+    namaOrangTua: "Ny. Erna Susanti",
+    rtRw: "RT 01 / RW 04",
+    tanggalUkur: "08 Okt 2026",
+    bbKg: 13.4,
+    tbCm: 81.0,
+    lilaCm: 15.8,
+    status: "Overweight (Gizi Lebih)",
   },
   {
-    id: '5',
-    nik: '3271032101230007',
-    nama: 'Bagas Satria Wardhana',
-    gender: 'L',
-    tglLahir: '21 Jan 2023',
-    usia: '21 Bln',
-    namaIbu: 'Ny. Wulan Safitri',
-    nikIbu: '3271034805920005',
-    rtRw: 'RT 02 / RW 04',
-    bbTerakhir: '11.60 kg',
-    tbTerakhir: '85.0 cm',
-    lilaTerakhir: '15.0 cm',
-    tglTimbangTerakhir: '05 Okt 2024',
-    status: 'normal' as StatusGizi,
+    id: "BLT-005",
+    nama: "Zayn Malik Alfarizi",
+    nik: "3271038491020005",
+    jenisKelamin: "L",
+    usiaBulan: 21,
+    namaOrangTua: "Ny. Wulan Safitri",
+    rtRw: "RT 02 / RW 04",
+    tanggalUkur: "05 Okt 2026",
+    bbKg: 11.6,
+    tbCm: 85.0,
+    lilaCm: 14.8,
+    status: "Normal Gizi Baik",
   },
 ];
 
-export default function DataBalitaKaderPage() {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedBalita, setSelectedBalita] = useState<typeof initialBalitaList[0] | null>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [activeTabDetail, setActiveTabDetail] = useState<'profil' | 'histori'>('profil');
+const daftarStatus: Array<"Semua" | StatusGiziBalita> = [
+  "Semua",
+  "Normal Gizi Baik",
+  "Risiko Stunting",
+  "Indikasi Stunting",
+  "Underweight (BB Kurang)",
+  "Overweight (Gizi Lebih)",
+];
+
+const daftarWilayah = [
+  "Semua",
+  "RT 01 / RW 04",
+  "RT 02 / RW 04",
+  "RT 03 / RW 04",
+  "RT 04 / RW 04",
+];
+
+function BadgeStatusGizi({ status }: { status: StatusGiziBalita }) {
+  switch (status) {
+    case "Normal Gizi Baik":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          Normal Gizi Baik
+        </span>
+      );
+    case "Risiko Stunting":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          Risiko Stunting
+        </span>
+      );
+    case "Indikasi Stunting":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+          Indikasi Stunting
+        </span>
+      );
+    case "Underweight (BB Kurang)":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+          Underweight (BB Kurang)
+        </span>
+      );
+    case "Overweight (Gizi Lebih)":
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-purple-500" />
+          Overweight (Gizi Lebih)
+        </span>
+      );
+  }
+}
+
+export default function KaderDataBalitaPage() {
+  const [daftarBalita, setDaftarBalita] =
+    useState<DataBalitaItem[]>(dataBalitaAwal);
+  const [pencarian, setPencarian] = useState("");
+  const [filterStatus, setFilterStatus] = useState<"Semua" | StatusGiziBalita>(
+    "Semua"
+  );
+  const [filterWilayah, setFilterWilayah] = useState("Semua");
+
+  const hasilFilter = useMemo(() => {
+    const kata = pencarian.trim().toLowerCase();
+    return daftarBalita.filter((item) => {
+      const cocokStatus =
+        filterStatus === "Semua" || item.status === filterStatus;
+      const cocokWilayah =
+        filterWilayah === "Semua" || item.rtRw === filterWilayah;
+      const cocokPencarian =
+        !kata ||
+        item.nama.toLowerCase().includes(kata) ||
+        item.namaOrangTua.toLowerCase().includes(kata) ||
+        item.nik.includes(kata);
+      return cocokStatus && cocokWilayah && cocokPencarian;
+    });
+  }, [daftarBalita, pencarian, filterStatus, filterWilayah]);
+
+  const jumlahLaki = daftarBalita.filter((b) => b.jenisKelamin === "L").length;
+  const jumlahPerempuan = daftarBalita.filter(
+    (b) => b.jenisKelamin === "P"
+  ).length;
+  const jumlahIntervensi = daftarBalita.filter(
+    (b) => b.status !== "Normal Gizi Baik"
+  ).length;
+
+  function handleHapus(id: string) {
+    setDaftarBalita((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  function handleEksporCsv() {
+    const header = [
+      "ID",
+      "Nama Balita",
+      "NIK",
+      "JK",
+      "Usia (Bulan)",
+      "Orang Tua",
+      "Wilayah",
+      "Tanggal Ukur",
+      "BB (kg)",
+      "TB (cm)",
+      "LiLA (cm)",
+      "Status Gizi",
+    ];
+    const baris = hasilFilter.map((item) =>
+      [
+        item.id,
+        `"${item.nama}"`,
+        item.nik,
+        item.jenisKelamin,
+        item.usiaBulan,
+        `"${item.namaOrangTua}"`,
+        `"${item.rtRw}"`,
+        `"${item.tanggalUkur}"`,
+        item.bbKg,
+        item.tbCm,
+        item.lilaCm,
+        `"${item.status}"`,
+      ].join(",")
+    );
+    const blob = new Blob([[header.join(","), ...baris].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "data-balita-posyandu.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex font-sans text-slate-800">
-      {/* Sidebar Role Kader */}
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
       <SidebarKader />
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        
-        {/* Header Bar */}
-        <header className="bg-white border-b border-gray-100 px-8 py-4 flex items-center justify-between sticky top-0 z-10 shadow-sm">
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span className="text-[#00A896] font-semibold">Posyandu Mawar 04</span>
-            <span>/</span>
-            <span className="text-slate-800 font-semibold">Master Data Balita</span>
-          </div>
-          <div className="text-xs bg-teal-50 text-[#00A896] px-3 py-1 rounded-full font-semibold border border-teal-100">
-            Kader: Ibu Siti Rahayu
-          </div>
-        </header>
+      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10">
+        <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
+          {/* Top Bar Breadcrumb & Info Kader */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <Link
+                className="font-semibold text-[#008f80] hover:underline"
+                href="/kader/dashboard"
+              >
+                Posyandu Mawar 04
+              </Link>
+              <span>/</span>
+              <span>Monitoring Balita</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">Data Balita</span>
+            </div>
 
-        <div className="p-8 space-y-6">
-          
-          {/* Header Action */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Data Balita Terdaftar</h1>
-              <p className="text-xs text-slate-500 mt-1">
-                Kelola informasi master data anak dan lihat riwayat tumbuh kembang balita di wilayah Posyandu Mawar 04.
+            <div className="flex items-center gap-3">
+              <button
+                aria-label="Notifikasi"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                type="button"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
+              </button>
+
+              <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                Kader: Ibu Siti Rahayu
+              </span>
+            </div>
+          </div>
+
+          {/* Header Halaman & Tombol Aksi */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Data Balita Terdaftar
+              </h1>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Kelola profil dan riwayat tumbuh kembang balita di wilayah
+                Posyandu Mawar 04.
               </p>
             </div>
-            
-            <div className="flex items-center gap-3">
-              <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-slate-700 text-xs font-semibold rounded-xl transition-all shadow-sm">
-                <Download className="w-4 h-4 text-slate-500" />
-                Ekspor Excel
-              </button>
-              
-              <button 
-                onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#00A896] hover:bg-[#008f80] text-white text-xs font-semibold rounded-xl transition-all shadow-sm shadow-[#00A896]/20"
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+              <button
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                onClick={handleEksporCsv}
+                type="button"
               >
-                <PlusCircle className="w-4 h-4" />
-                Tambah Balita Baru
+                <Download className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Ekspor Data</span>
               </button>
+              <Link
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#00A896]/20 transition hover:bg-[#008f80] sm:w-auto"
+                href="/kader/penimbangan"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Tambah Balita Baru</span>
+              </Link>
             </div>
           </div>
 
-          {/* Quick Info Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Balita Terdaftar</p>
-                <h3 className="text-2xl font-extrabold text-slate-900 mt-1">128 <span className="text-xs font-normal text-slate-500">Anak</span></h3>
+          {/* Kartu Ringkasan */}
+          <section
+            aria-label="Ringkasan data balita"
+            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3"
+          >
+            <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Balita Terdaftar
+                </p>
+                <div className="mt-1.5 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                    {daftarBalita.length}
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">
+                    Anak
+                  </span>
+                </div>
               </div>
-              <div className="w-11 h-11 rounded-xl bg-teal-50 text-[#00A896] flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                <Users className="h-5 w-5" />
+              </span>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Laki-Laki / Perempuan</p>
-                <h3 className="text-2xl font-extrabold text-slate-900 mt-1">65 <span className="text-xs font-normal text-slate-500">L</span> / 63 <span className="text-xs font-normal text-slate-500">P</span></h3>
+            <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Laki-Laki / Perempuan
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+                  <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                    {jumlahLaki}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-400">L</span>
+                  <span className="text-slate-300">/</span>
+                  <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                    {jumlahPerempuan}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-400">P</span>
+                </div>
               </div>
-              <div className="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-                <Baby className="w-5 h-5" />
-              </div>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                <Baby className="h-5 w-5" />
+              </span>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Balita Butuh Intervensi</p>
-                <h3 className="text-2xl font-extrabold text-rose-600 mt-1">18 <span className="text-xs font-normal text-slate-500">Anak</span></h3>
+            <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Balita Butuh Intervensi
+                </p>
+                <div className="mt-1.5 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-rose-600 sm:text-3xl">
+                    {jumlahIntervensi}
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">
+                    Anak
+                  </span>
+                </div>
               </div>
-              <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center">
-                <Activity className="w-5 h-5" />
-              </div>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <Activity className="h-5 w-5" />
+              </span>
             </div>
-          </div>
+          </section>
 
-          {/* Main Table Container */}
-          <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-            
-            {/* Search & Filter Toolbar */}
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <div className="relative flex-1 w-full">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input 
-                  type="text" 
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari NIK / Nama Balita / Nama Ibu..." 
-                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-[#00A896] transition-colors"
+          {/* Filter & Tabel / Card Data Balita */}
+          <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+              <div className="relative md:col-span-6">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  aria-label="Cari nama balita, NIK, atau nama orang tua"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pr-4 pl-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#00A896] focus:bg-white focus:outline-none"
+                  onChange={(e) => setPencarian(e.target.value)}
+                  placeholder="Cari nama balita, NIK, atau nama ibu..."
+                  type="text"
+                  value={pencarian}
                 />
               </div>
-              <select className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                <option>Semua Status Gizi</option>
-                <option>Normal</option>
-                <option>Stunting</option>
-                <option>Wasting</option>
-                <option>Underweight</option>
-                <option>Overweight</option>
-              </select>
-              <select className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                <option>Semua RT/RW</option>
-                <option>RT 01 / RW 04</option>
-                <option>RT 02 / RW 04</option>
-                <option>RT 03 / RW 04</option>
-              </select>
-            </div>
 
-            {/* Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-gray-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-gray-50/50">
-                    <th className="py-3 px-4">Nama Balita & NIK</th>
-                    <th className="py-3 px-4">Usia</th>
-                    <th className="py-3 px-4">Orang Tua (Ibu)</th>
-                    <th className="py-3 px-4">Wilayah</th>
-                    <th className="py-3 px-4">Pengukuran Terakhir</th>
-                    <th className="py-3 px-4">Status Gizi</th>
-                    <th className="py-3 px-4 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 text-xs">
-                  {initialBalitaList.map((item) => (
-                    <tr key={item.id} className="hover:bg-teal-50/20 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-full font-bold text-[10px] flex items-center justify-center shrink-0 ${item.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700'}`}>
-                            {item.gender}
-                          </div>
-                          <div>
-                            <p className="font-bold text-slate-800">{item.nama}</p>
-                            <p className="text-[11px] text-slate-400 font-mono">{item.nik}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-700">{item.usia}</td>
-                      <td className="py-3.5 px-4 text-slate-600">{item.namaIbu}</td>
-                      <td className="py-3.5 px-4 text-slate-600">{item.rtRw}</td>
-                      <td className="py-3.5 px-4">
-                        <p className="font-semibold text-slate-800">{item.bbTerakhir} &bull; {item.tbTerakhir}</p>
-                        <p className="text-[11px] text-slate-400">{item.tglTimbangTerakhir}</p>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <BadgeStatus status={item.status} />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button 
-                            onClick={() => setSelectedBalita(item)}
-                            title="Lihat Detail & Riwayat" 
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-[#00A896] font-semibold text-[11px] rounded-lg transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            Detail
-                          </button>
-                          <button title="Edit Data" className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button title="Hapus Data" className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Filter status gizi"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-700 focus:border-[#00A896] focus:bg-white focus:outline-none"
+                  onChange={(e) =>
+                    setFilterStatus(
+                      e.target.value as "Semua" | StatusGiziBalita
+                    )
+                  }
+                  value={filterStatus}
+                >
+                  {daftarStatus.map((status) => (
+                    <option key={status} value={status}>
+                      {status === "Semua" ? "Semua Status Gizi" : status}
+                    </option>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </select>
+              </div>
 
-            {/* Pagination */}
-            <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-slate-500">
-              <span>Menampilkan 1-5 dari 128 data balita</span>
-              <div className="flex items-center gap-2">
-                <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50">Sebelumnya</button>
-                <span className="font-bold text-slate-700">1 / 26</span>
-                <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Selanjutnya</button>
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Filter wilayah RT/RW"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-700 focus:border-[#00A896] focus:bg-white focus:outline-none"
+                  onChange={(e) => setFilterWilayah(e.target.value)}
+                  value={filterWilayah}
+                >
+                  {daftarWilayah.map((wilayah) => (
+                    <option key={wilayah} value={wilayah}>
+                      {wilayah === "Semua" ? "Semua RT/RW" : wilayah}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-          </div>
-
-        </div>
-      </main>
-
-      {/* ========================================================================= */}
-      {/* MODAL 1: DETAIL BALITA & RIWAYAT PENIMBANGAN                             */}
-      {/* ========================================================================= */}
-      {selectedBalita && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-gray-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            
-            {/* Modal Header */}
-            <div className="bg-[#00A896] text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-full font-extrabold text-sm flex items-center justify-center ${selectedBalita.gender === 'L' ? 'bg-sky-100 text-sky-700' : 'bg-pink-100 text-pink-700'}`}>
-                  {selectedBalita.gender}
+            {/* Tampilan Card di Layar Kecil / HP */}
+            <div className="mt-5 space-y-3 lg:hidden">
+              {hasilFilter.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+                  Tidak ada data balita yang sesuai dengan filter.
                 </div>
-                <div>
-                  <h3 className="font-bold text-base">{selectedBalita.nama}</h3>
-                  <p className="text-xs text-teal-100 font-mono">NIK: {selectedBalita.nik}</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setSelectedBalita(null)}
-                className="p-1.5 text-teal-100 hover:text-white hover:bg-white/10 rounded-xl transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+              ) : (
+                hasilFilter.map((item) => (
+                  <div
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                    key={item.id}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900">
+                          {item.nama}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {item.usiaBulan} Bln · {item.namaOrangTua} ·{" "}
+                          {item.rtRw}
+                        </p>
+                      </div>
+                      <BadgeStatusGizi status={item.status} />
+                    </div>
 
-            {/* Modal Navigation Tabs */}
-            <div className="flex border-b border-gray-100 bg-gray-50 px-6 text-xs font-semibold text-slate-500">
-              <button 
-                onClick={() => setActiveTabDetail('profil')}
-                className={`py-3 px-4 border-b-2 transition-all ${activeTabDetail === 'profil' ? 'border-[#00A896] text-[#00A896] bg-white font-bold' : 'hover:text-slate-700'}`}
-              >
-                Informasi Identitas & Ortu
-              </button>
-              <button 
-                onClick={() => setActiveTabDetail('histori')}
-                className={`py-3 px-4 border-b-2 transition-all ${activeTabDetail === 'histori' ? 'border-[#00A896] text-[#00A896] bg-white font-bold' : 'hover:text-slate-700'}`}
-              >
-                Histori Pengukuran Balita
-              </button>
-            </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-3 text-xs">
+                      <div>
+                        <span className="font-semibold text-slate-800">
+                          {item.bbKg.toFixed(2)} kg · {item.tbCm.toFixed(1)} cm
+                        </span>
+                        <span className="ml-2 text-slate-400">
+                          ({item.tanggalUkur})
+                        </span>
+                      </div>
 
-            {/* Modal Content */}
-            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto text-xs">
-              
-              {activeTabDetail === 'profil' ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
-                    <div>
-                      <p className="text-slate-400 font-medium">Tanggal Lahir</p>
-                      <p className="font-bold text-slate-800 mt-0.5">{selectedBalita.tglLahir} ({selectedBalita.usia})</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Jenis Kelamin</p>
-                      <p className="font-bold text-slate-800 mt-0.5">{selectedBalita.gender === 'L' ? 'Laki-Laki' : 'Perempuan'}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Nama Ibu Kandung</p>
-                      <p className="font-bold text-slate-800 mt-0.5">{selectedBalita.namaIbu}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">NIK Ibu</p>
-                      <p className="font-mono font-semibold text-slate-800 mt-0.5">{selectedBalita.nikIbu}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Wilayah Domisili</p>
-                      <p className="font-bold text-slate-800 mt-0.5">{selectedBalita.rtRw}, Posyandu Mawar 04</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Status Gizi Terkini</p>
-                      <div className="mt-1">
-                        <BadgeStatus status={selectedBalita.status} />
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          aria-label={`Detail ${item.nama}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+                          href={`/kader/data-balita/${item.id}`}
+                        >
+                          <Eye className="h-3.5 w-3.5 text-[#008f80]" />
+                          <span>Detail</span>
+                        </Link>
+                        <button
+                          aria-label={`Hapus ${item.nama}`}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                          onClick={() => handleHapus(item.id)}
+                          type="button"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="font-bold text-slate-800">Riwayat Catatan Penimbangan</p>
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-gray-100 text-[10px] font-bold text-slate-400 uppercase">
-                        <th className="py-2">Tanggal</th>
-                        <th className="py-2">Usia</th>
-                        <th className="py-2">BB</th>
-                        <th className="py-2">TB</th>
-                        <th className="py-2">LiLA</th>
-                        <th className="py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50">
-                      <tr>
-                        <td className="py-2 text-slate-600">12 Okt 2024</td>
-                        <td className="py-2 font-medium">24 Bln</td>
-                        <td className="py-2 font-bold text-slate-800">9.80 kg</td>
-                        <td className="py-2 font-bold text-slate-800">80.5 cm</td>
-                        <td className="py-2 text-slate-600">12.8 cm</td>
-                        <td className="py-2"><BadgeStatus status={selectedBalita.status} /></td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 text-slate-600">10 Sep 2024</td>
-                        <td className="py-2 font-medium">23 Bln</td>
-                        <td className="py-2 font-bold text-slate-800">9.75 kg</td>
-                        <td className="py-2 font-bold text-slate-800">79.8 cm</td>
-                        <td className="py-2 text-slate-600">12.7 cm</td>
-                        <td className="py-2"><BadgeStatus status="stunting" /></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                ))
               )}
-
             </div>
 
-            {/* Modal Footer */}
-            <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end">
-              <button 
-                onClick={() => setSelectedBalita(null)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl transition-colors"
-              >
-                Tutup
-              </button>
+            {/* Tampilan Tabel di Layar Lebar */}
+            <div className="mt-5 hidden w-full overflow-x-auto lg:block">
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="py-3 pr-4">Nama Balita</th>
+                    <th className="px-3 py-3">Usia</th>
+                    <th className="px-3 py-3">Orang Tua (Ibu)</th>
+                    <th className="px-3 py-3">Wilayah</th>
+                    <th className="px-3 py-3">Pengukuran Terakhir</th>
+                    <th className="px-3 py-3">Status Gizi</th>
+                    <th className="py-3 pl-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {hasilFilter.length === 0 ? (
+                    <tr>
+                      <td
+                        className="py-10 text-center text-sm text-slate-500"
+                        colSpan={7}
+                      >
+                        Tidak ada data balita yang sesuai dengan filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    hasilFilter.map((item) => (
+                      <tr
+                        className="transition hover:bg-slate-50/80"
+                        key={item.id}
+                      >
+                        <td className="py-3.5 pr-4">
+                          <Link
+                            className="block font-bold text-slate-900 hover:text-[#008f80]"
+                            href={`/kader/data-balita/${item.id}`}
+                          >
+                            {item.nama}
+                          </Link>
+                          <span className="text-xs text-slate-400">
+                            NIK: {item.nik}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                          {item.usiaBulan} Bln
+                        </td>
+                        <td className="px-3 py-3.5 text-xs text-slate-600 whitespace-nowrap">
+                          {item.namaOrangTua}
+                        </td>
+                        <td className="px-3 py-3.5 text-xs text-slate-600 whitespace-nowrap">
+                          {item.rtRw}
+                        </td>
+                        <td className="px-3 py-3.5 whitespace-nowrap">
+                          <p className="text-xs font-bold text-slate-800">
+                            {item.bbKg.toFixed(2)} kg · {item.tbCm.toFixed(1)}{" "}
+                            cm
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {item.tanggalUkur}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3.5 whitespace-nowrap">
+                          <BadgeStatusGizi status={item.status} />
+                        </td>
+                        <td className="py-3.5 pl-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Link
+                              className="inline-flex items-center gap-1 rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80] transition hover:bg-[#00A896]/20"
+                              href={`/kader/data-balita/${item.id}`}
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Detail</span>
+                            </Link>
+                            <Link
+                              aria-label={`Edit ${item.nama}`}
+                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                              href={`/kader/penimbangan?balita=${item.id}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Link>
+                            <button
+                              aria-label={`Hapus ${item.nama}`}
+                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              onClick={() => handleHapus(item.id)}
+                              type="button"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-
-          </div>
+          </section>
         </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 2: REGISTRASI BALITA BARU                                          */}
-      {/* ========================================================================= */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            
-            <div className="bg-[#00A896] text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="font-bold text-base">Registrasi Data Balita Baru</h3>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-teal-100 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form className="p-6 space-y-4 text-xs">
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700">NIK Balita (16 Digit)</label>
-                <input type="text" placeholder="Masukkan 16 digit NIK balita" className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]" />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700">Nama Lengkap Balita</label>
-                <input type="text" placeholder="Nama lengkap balita" className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]" />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">Jenis Kelamin</label>
-                  <select className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]">
-                    <option>Laki-Laki</option>
-                    <option>Perempuan</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">Tanggal Lahir</label>
-                  <input type="date" className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">Nama Ibu Kandung</label>
-                  <input type="text" placeholder="Nama Ibu" className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]" />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">Wilayah (RT/RW)</label>
-                  <select className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-[#00A896]">
-                    <option>RT 01 / RW 04</option>
-                    <option>RT 02 / RW 04</option>
-                    <option>RT 03 / RW 04</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-gray-100">
-                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 bg-gray-100 text-slate-700 rounded-xl font-semibold">Batal</button>
-                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 bg-[#00A896] text-white rounded-xl font-semibold shadow-sm">Simpan Data Balita</button>
-              </div>
-            </form>
-
-          </div>
-        </div>
-      )}
-
+      </main>
     </div>
   );
 }

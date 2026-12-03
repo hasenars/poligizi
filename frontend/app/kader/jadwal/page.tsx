@@ -1,374 +1,653 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { 
-  Calendar, 
-  Clock, 
-  MapPin, 
-  Users, 
-  Bell, 
-  PlusCircle, 
-  RefreshCw, 
-  Download, 
-  Send, 
-  Printer, 
-  FileText, 
-  CheckCircle2, 
-  ChevronRight,
-  ShieldCheck,
-  Package
-} from 'lucide-react';
-import { SidebarKader } from '@/components/SidebarKader';
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Bell,
+  Calendar as CalendarIcon,
+  CalendarCheck,
+  CheckCircle2,
+  Clock,
+  Download,
+  MapPin,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Send,
+  Users,
+  X,
+} from "lucide-react";
+import { SidebarKader } from "@/components/SidebarKader";
 
-export default function JadwalKaderPage() {
-  const [selectedDate, setSelectedDate] = useState('13');
+interface JadwalPosyanduItem {
+  id: string;
+  judul: string;
+  tanggalLabel: string;
+  tanggalAngka: number;
+  hari: string;
+  waktu: string;
+  lokasi: string;
+  petugasKader: number;
+  targetBalita: number;
+  status: "Terjadwal" | "Selesai" | "Persiapan";
+  catatan: string;
+}
+
+const jadwalAwal: JadwalPosyanduItem[] = [
+  {
+    id: "JDW-001",
+    judul: "Posyandu Balita & Penimbangan Rutin",
+    tanggalLabel: "13 Nov 2026",
+    tanggalAngka: 13,
+    hari: "Jumat",
+    waktu: "08.00 – 11.00 WIB",
+    lokasi: "Balai RW 04 Kelurahan Sukamaju",
+    petugasKader: 16,
+    targetBalita: 310,
+    status: "Terjadwal",
+    catatan: "Penimbangan BB/TB, pengukuran LiLA, edukasi MPASI & PMT.",
+  },
+  {
+    id: "JDW-002",
+    judul: "Kunjungan Rumah & Pemantauan Kasus Gizi",
+    tanggalLabel: "18 Nov 2026",
+    tanggalAngka: 18,
+    hari: "Rabu",
+    waktu: "09.00 – 12.00 WIB",
+    lokasi: "Wilayah RT 01 – RT 04 RW 04",
+    petugasKader: 6,
+    targetBalita: 34,
+    status: "Persiapan",
+    catatan: "Pendampingan balita risiko stunting & balita tidak hadir.",
+  },
+  {
+    id: "JDW-003",
+    judul: "Posyandu Balita Periode Oktober",
+    tanggalLabel: "04 Nov 2026",
+    tanggalAngka: 4,
+    hari: "Rabu",
+    waktu: "08.00 – 11.30 WIB",
+    lokasi: "Balai RW 04 Kelurahan Sukamaju",
+    petugasKader: 16,
+    targetBalita: 285,
+    status: "Selesai",
+    catatan: "248 balita terukur dan data sudah tersinkronisasi.",
+  },
+];
+
+const hariKalender = ["SEN", "SEL", "RAB", "KAM", "JUM", "SAB", "MIN"];
+
+const selKalenderNovember = [
+  { day: 2, active: false, event: false },
+  { day: 3, active: false, event: false },
+  { day: 4, active: false, event: true },
+  { day: 5, active: false, event: false },
+  { day: 6, active: false, event: false },
+  { day: 7, active: false, event: false },
+  { day: 8, active: false, event: false },
+  { day: 9, active: false, event: false },
+  { day: 10, active: false, event: false },
+  { day: 11, active: false, event: false },
+  { day: 12, active: false, event: false },
+  { day: 13, active: true, event: true },
+  { day: 14, active: false, event: false },
+  { day: 15, active: false, event: false },
+  { day: 16, active: false, event: false },
+  { day: 17, active: false, event: false },
+  { day: 18, active: false, event: true },
+  { day: 19, active: false, event: false },
+  { day: 20, active: false, event: false },
+  { day: 21, active: false, event: false },
+  { day: 22, active: false, event: false },
+  { day: 23, active: false, event: false },
+  { day: 24, active: false, event: false },
+  { day: 25, active: false, event: false },
+  { day: 26, active: false, event: false },
+  { day: 27, active: false, event: false },
+  { day: 28, active: false, event: false },
+  { day: 29, active: false, event: false },
+  { day: 30, active: false, event: false },
+  { day: 1, active: false, event: false },
+  { day: 2, active: false, event: false },
+  { day: 3, active: false, event: false },
+  { day: 4, active: false, event: false },
+  { day: 5, active: false, event: false },
+];
+
+function StatusJadwalBadge({ status }: { status: JadwalPosyanduItem["status"] }) {
+  if (status === "Terjadwal") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00A896]/10 px-2.5 py-1 text-xs font-semibold text-[#008f80]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#00A896]" />
+        Terjadwal
+      </span>
+    );
+  }
+  if (status === "Persiapan") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+        Persiapan
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+      <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+      Selesai
+    </span>
+  );
+}
+
+export default function KaderJadwalPage() {
+  const [daftarJadwal, setDaftarJadwal] =
+    useState<JadwalPosyanduItem[]>(jadwalAwal);
+  const [tanggalDipilih, setTanggalDipilih] = useState<number>(13);
+  const [sinkronStatus, setSinkronStatus] = useState<string | null>(null);
+  const [modalTerbuka, setModalTerbuka] = useState(false);
+
+  const [judulBaru, setJudulBaru] = useState("");
+  const [tanggalBaru, setTanggalBaru] = useState("20 Nov 2026");
+  const [waktuBaru, setWaktuBaru] = useState("08.00 – 11.00 WIB");
+  const [lokasiBaru, setLokasiBaru] = useState(
+    "Balai RW 04 Kelurahan Sukamaju"
+  );
+  const [targetBaru, setTargetBaru] = useState("310");
+
+  const jadwalTerdekat = useMemo(() => {
+    return (
+      daftarJadwal.find((item) => item.tanggalAngka === tanggalDipilih) ??
+      daftarJadwal[0]
+    );
+  }, [daftarJadwal, tanggalDipilih]);
+
+  function handleSinkronKalender() {
+    setSinkronStatus("Kalender Posyandu tersinkronisasi.");
+    setTimeout(() => {
+      setSinkronStatus(null);
+    }, 3000);
+  }
+
+  function handleTambahJadwal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!judulBaru.trim()) return;
+
+    const angka = parseInt(tanggalBaru, 10) || 20;
+    const itemBaru: JadwalPosyanduItem = {
+      id: `JDW-00${daftarJadwal.length + 1}`,
+      judul: judulBaru.trim(),
+      tanggalLabel: tanggalBaru.trim(),
+      tanggalAngka: angka,
+      hari: "Jumat",
+      waktu: waktuBaru.trim(),
+      lokasi: lokasiBaru.trim(),
+      petugasKader: 16,
+      targetBalita: Number(targetBaru) || 310,
+      status: "Terjadwal",
+      catatan: "Jadwal kegiatan Posyandu baru telah ditambahkan.",
+    };
+
+    setDaftarJadwal((prev) => [itemBaru, ...prev]);
+    setTanggalDipilih(angka);
+    setJudulBaru("");
+    setModalTerbuka(false);
+  }
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex font-sans text-slate-800">
-      {/* Sidebar Role Kader */}
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
       <SidebarKader />
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        
-        {/* Header Bar */}
-        <header className="bg-white border-b border-gray-100 px-8 py-4 flex items-center justify-between sticky top-0 z-10 shadow-sm">
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span className="text-[#00A896] font-semibold">Posyandu Mawar 04</span>
-            <span>/</span>
-            <span className="text-slate-800 font-semibold">Jadwal Penimbangan & Agenda</span>
-          </div>
+      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10">
+        <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
+          {/* Top Bar Breadcrumb & Info Kader */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <Link
+                className="font-semibold text-[#008f80] hover:underline"
+                href="/kader/dashboard"
+              >
+                Posyandu Mawar 04
+              </Link>
+              <span>/</span>
+              <span>Operasional</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">
+                Jadwal & Agenda
+              </span>
+            </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs bg-teal-50 text-[#00A896] px-3 py-1 rounded-full font-semibold border border-teal-100">
-              Kader: Ibu Siti Rahayu
-            </span>
-          </div>
-        </header>
-
-        <div className="p-8 space-y-6">
-          
-          {/* Top Action & Title Header */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold text-[#00A896] bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-100">
-                  Kalender Operasional Lapangan
+            <div className="flex items-center gap-3">
+              {sinkronStatus && (
+                <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                  {sinkronStatus}
                 </span>
-                <span className="text-xs text-slate-400">&bull; Kemenkes x PPGBM Realtime</span>
-              </div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
-                Jadwal Penimbangan & Agenda Posyandu
+              )}
+
+              <button
+                aria-label="Notifikasi"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                type="button"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
+              </button>
+
+              <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                Kader: Ibu Siti Rahayu
+              </span>
+            </div>
+          </div>
+
+          {/* Header Halaman & Tombol Aksi */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Jadwal & Agenda Posyandu
               </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Atur agenda penimbangan bulanan, alokasi kader tugas, dan notifikasi otomatis WhatsApp ke orang tua balita.
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Atur jadwal kegiatan Posyandu, pembagian tugas kader, dan
+                pengingat otomatis ke orang tua balita.
               </p>
             </div>
-            
-            <div className="flex items-center gap-3">
-              <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-slate-700 text-xs font-semibold rounded-xl transition-all shadow-sm">
-                <RefreshCw className="w-4 h-4 text-slate-500" />
-                Sinkronisasi Google Calendar
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+              <button
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                onClick={handleSinkronKalender}
+                type="button"
+              >
+                <RefreshCw className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Sinkronisasi Google Calendar</span>
               </button>
-              
-              <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#00A896] hover:bg-[#008f80] text-white text-xs font-semibold rounded-xl transition-all shadow-sm shadow-[#00A896]/20">
-                <PlusCircle className="w-4 h-4" />
-                Buat Jadwal Posyandu Baru
+              <button
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#00A896]/20 transition hover:bg-[#008f80] sm:w-auto"
+                onClick={() => setModalTerbuka(true)}
+                type="button"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Buat Jadwal Posyandu Baru</span>
               </button>
             </div>
           </div>
 
-          {/* Top Summary Stat Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Sesi Bulan Ini</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-600 font-bold px-2 py-0.5 rounded-full">Aktif</span>
+          {/* Kartu Ringkasan Operasional */}
+          <section
+            aria-label="Ringkasan jadwal Posyandu"
+            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <CalendarCheck className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  Aktif
+                </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-3xl font-extrabold text-slate-900">4</h3>
-                <span className="text-xs text-slate-500">Sesi</span>
-              </div>
-              <p className="text-[11px] text-slate-500 pt-2 border-t border-gray-50">4 Pos Layanan (RW 01, RW 02, RW 03, RW 04)</p>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Jadwal Terdekat
+              </p>
+              <p className="mt-1 text-lg font-bold text-slate-900 sm:text-xl">
+                {jadwalTerdekat.tanggalLabel}
+              </p>
+              <p className="mt-1 truncate text-xs text-slate-500">
+                {jadwalTerdekat.waktu}
+              </p>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Target Sasaran</span>
-                <span className="text-[10px] bg-sky-50 text-sky-600 font-bold px-2 py-0.5 rounded-full">100% Terdata</span>
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <Users className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-[#00A896]/10 px-2.5 py-1 text-xs font-semibold text-[#008f80]">
+                  100% Terdata
+                </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-3xl font-extrabold text-slate-900">310</h3>
-                <span className="text-xs text-slate-500">Balita</span>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Target Sasaran
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  310
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  Balita
+                </span>
               </div>
-              <p className="text-[11px] text-slate-500 pt-2 border-t border-gray-50">Wilayah Kerja Puskesmas Cilandak</p>
+              <p className="mt-1 truncate text-xs text-slate-500">
+                Wilayah Posyandu Mawar 04
+              </p>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Kader Bertugas</span>
-                <span className="text-[10px] bg-teal-50 text-[#00A896] font-bold px-2 py-0.5 rounded-full">+2 Bidan</span>
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+                  <CheckCircle2 className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
+                  +2 Bidan
+                </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-3xl font-extrabold text-slate-900">16</h3>
-                <span className="text-xs text-slate-500">Kader</span>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Kader Bertugas
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  16
+                </span>
+                <span className="text-xs font-medium text-slate-500">Kader</span>
               </div>
-              <p className="text-[11px] text-slate-500 pt-2 border-t border-gray-50">Siap Pelaksanaan 5 Langkah Posyandu</p>
+              <p className="mt-1 truncate text-xs text-slate-500">
+                Pelayanan 5 Langkah Posyandu
+              </p>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">WhatsApp Blast Terkirim</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-600 font-bold px-2 py-0.5 rounded-full">97.9%</span>
+            <div className="min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Send className="h-5 w-5" />
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                  97.9%
+                </span>
               </div>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-3xl font-extrabold text-emerald-600">285</h3>
-                <span className="text-xs text-slate-500">Undangan</span>
+              <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Pengingat Terkirim
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  285
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  Undangan
+                </span>
               </div>
-              <p className="text-[11px] text-slate-500 pt-2 border-t border-gray-50">Gateway Kemenkes Terverifikasi</p>
+              <p className="mt-1 truncate text-xs text-slate-500">
+                Notifikasi jadwal orang tua
+              </p>
             </div>
-          </div>
+          </section>
 
-          {/* Protokol Banner */}
-          <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-teal-500/20 text-[#00A896] flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-6 h-6 text-[#00A896]" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-teal-400 uppercase tracking-wider">Standar Operasional Kemenkes</span>
-                <h4 className="text-sm font-bold mt-0.5">Protokol Penimbangan Balita & Cegah Stunting</h4>
-                <p className="text-xs text-slate-300 mt-0.5">Pastikan alat ukur telah dikalibrasi titik nol sebelum dibuka. Hubungi Bidan Desa untuk konfirmasi stok kapsul Vitamin A & paket PMT.</p>
-              </div>
+          {/* Banner Panduan Pelaksanaan */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#00A896]/20 bg-[#00A896]/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="min-w-0">
+              <span className="inline-block rounded-full bg-[#00A896] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                Panduan Operasional
+              </span>
+              <h2 className="mt-1.5 text-sm font-bold text-slate-900 sm:text-base">
+                SOP Penimbangan Balita & Pencegahan Stunting
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+                Pastikan alat ukur BB/TB dikalibrasi sebelum kegiatan dimulai
+                dan koordinasikan PMT bersama bidan pendamping.
+              </p>
             </div>
-            <button className="px-4 py-2 bg-[#00A896] hover:bg-[#008f80] text-white text-xs font-semibold rounded-xl transition-all shrink-0">
-              Unduh SOP Lengkap
+            <button
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#008f80] shadow-2xs transition hover:bg-slate-50 sm:text-sm"
+              onClick={() => window.print()}
+              type="button"
+            >
+              <Download className="h-4 w-4" />
+              <span>Unduh SOP Lengkap</span>
             </button>
           </div>
 
-          {/* Main Grid: Left (Calendar & Agenda) | Right (WhatsApp Gateway & Piket & Logistik) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* LEFT 2 COLUMNS: Calendar & Agenda Mendatang */}
-            <div className="lg:col-span-2 space-y-6">
-              
-              {/* Kalender Pelayanan Bulan Ini (Mock Visual Clean) */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Kalender Pelayanan Bulan Ini</h3>
-                    <p className="text-xs text-slate-500">Jadwal operasional posyandu wilayah RW 04</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-700 bg-gray-100 px-3 py-1.5 rounded-xl">November 2024</span>
-                  </div>
-                </div>
-
-                {/* Simple Grid Calendar representation */}
-                <div className="grid grid-cols-7 gap-2 text-center text-xs">
-                  {['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'].map((day) => (
-                    <span key={day} className="font-bold text-slate-400 py-2">{day}</span>
-                  ))}
-                  
-                  {/* Days mock */}
-                  {Array.from({ length: 30 }).map((_, i) => {
-                    const dateNum = i + 1;
-                    const isSelected = dateNum === 13;
-                    const hasSchedule = [13, 15, 18].includes(dateNum);
-
-                    return (
-                      <div 
-                        key={i} 
-                        onClick={() => setSelectedDate(dateNum.toString())}
-                        className={`p-3 rounded-xl border flex flex-col items-center justify-between min-h-[70px] cursor-pointer transition-all ${isSelected ? 'border-[#00A896] bg-teal-50/40 shadow-sm' : 'border-gray-100 hover:bg-gray-50'}`}
-                      >
-                        <span className={`font-semibold ${isSelected ? 'text-[#00A896]' : 'text-slate-700'}`}>{dateNum}</span>
-                        {hasSchedule && (
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${dateNum === 13 ? 'bg-[#00A896] text-white' : 'bg-amber-100 text-amber-700'}`}>
-                            {dateNum === 13 ? 'Pos Mawar' : 'Sesi Lain'}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Detail Agenda Penimbangan Mendatang (Highlighted card) */}
-              <div className="bg-white border-2 border-[#00A896]/30 rounded-2xl p-6 shadow-sm space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-gray-100">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 bg-teal-50 text-[#00A896] font-bold text-[11px] rounded-full border border-teal-100">
-                      🟢 SESI BERIKUTNYA &bull; 2 HARI LAGI
-                    </span>
-                  </div>
-                  <span className="text-xs font-semibold text-slate-500">Terdaftar di SIPe-PPGBM</span>
-                </div>
-
+          {/* Grid Utama: Kalender & Daftar Agenda + Preview Pesan */}
+          <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-12">
+            {/* Kolom Kiri: Kalender & Daftar Kegiatan */}
+            <section className="min-w-0 space-y-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 xl:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">Posyandu Mawar 04 - Sesi Penimbangan Rutin & Pemberian Vitamin A</h3>
-                  <p className="text-xs text-slate-500 mt-1">Fokus intervensi balita bawah garis merah dan pemantauan stunting bulanan.</p>
+                  <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                    Kalender Kegiatan Posyandu
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Pilih tanggal bertanda titik teal untuk melihat detail
+                    agenda
+                  </p>
                 </div>
+                <span className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
+                  November 2026
+                </span>
+              </div>
 
-                {/* Grid Detail Info */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-gray-50 rounded-xl border border-gray-100 text-xs">
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-teal-100 text-[#00A896] flex items-center justify-center shrink-0 mt-0.5">
-                      <Clock className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Waktu Pelaksanaan</p>
-                      <p className="font-bold text-slate-800 mt-0.5">Rabu, 13 November 2024</p>
-                      <p className="text-slate-600">08:30 - 12:00 WIB</p>
-                    </div>
+              {/* Grid Kalender Responsif */}
+              <div className="overflow-x-auto">
+                <div className="min-w-[440px]">
+                  <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400">
+                    {hariKalender.map((hari) => (
+                      <div className="py-1.5" key={hari}>
+                        {hari}
+                      </div>
+                    ))}
                   </div>
 
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 mt-0.5">
-                      <MapPin className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Lokasi Kegiatan</p>
-                      <p className="font-bold text-slate-800 mt-0.5">Balai Warga RW 04</p>
-                      <p className="text-slate-600">Jl. Kemuning Sukamaju, Cilandak</p>
-                    </div>
+                  <div className="mt-1 grid grid-cols-7 gap-1.5">
+                    {selKalenderNovember.map((sel, idx) => {
+                      const terpilih = sel.day === tanggalDipilih && idx < 30;
+                      return (
+                        <button
+                          className={`flex h-11 flex-col items-center justify-center rounded-xl border text-xs font-semibold transition ${
+                            terpilih
+                              ? "border-[#00A896] bg-[#00A896] text-white shadow-2xs"
+                              : sel.event
+                                ? "border-[#00A896]/30 bg-[#00A896]/5 text-slate-900 hover:bg-[#00A896]/10"
+                                : "border-slate-100 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                          key={`${sel.day}-${idx}`}
+                          onClick={() => setTanggalDipilih(sel.day)}
+                          type="button"
+                        >
+                          <span>{sel.day}</span>
+                          {sel.event && (
+                            <span
+                              className={`mt-1 h-1.5 w-1.5 rounded-full ${
+                                terpilih ? "bg-white" : "bg-[#00A896]"
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                      <Users className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Sasaran Kehadiran</p>
-                      <p className="font-bold text-slate-800 mt-0.5">65 Balita (Usia 0-59 Bulan)</p>
-                      <p className="text-rose-600 font-medium">Prioritas: 8 Balita Indikasi Kurang Gizi</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 mt-0.5">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-slate-400 font-medium">Tim Pendamping Puskesmas</p>
-                      <p className="font-bold text-slate-800 mt-0.5">Bidan Desi Anggraeni, A.Md.Keb</p>
-                      <p className="text-slate-600">Puskesmas Pembantu Sukamaju</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Action Buttons Footer */}
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <button className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#00A896] hover:bg-[#008f80] text-white text-xs font-semibold rounded-xl transition-all shadow-sm">
-                    <Send className="w-4 h-4" />
-                    Kirim WhatsApp Reminder Massal (65)
-                  </button>
-                  <button className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-slate-700 text-xs font-semibold rounded-xl transition-all">
-                    Cetak Blanko Absensi
-                  </button>
                 </div>
               </div>
 
-            </div>
+              {/* Daftar Agenda Terjadwal */}
+              <div className="border-t border-slate-100 pt-5">
+                <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                  Daftar Agenda Posyandu
+                </h3>
+                <div className="mt-3 space-y-3">
+                  {daftarJadwal.map((item) => (
+                    <div
+                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                      key={item.id}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900">
+                            {item.judul}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarIcon className="h-3.5 w-3.5 text-[#008f80]" />
+                              {item.hari}, {item.tanggalLabel}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 text-[#008f80]" />
+                              {item.waktu}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-[#008f80]" />
+                              {item.lokasi}
+                            </span>
+                          </div>
+                        </div>
+                        <StatusJadwalBadge status={item.status} />
+                      </div>
+                      <p className="mt-2.5 text-xs text-slate-600">
+                        {item.catatan}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
 
-            {/* RIGHT COLUMN: WhatsApp Gateway, Kader Piket & Logistik */}
-            <div className="space-y-6">
-              
-              {/* WhatsApp Gateway Card */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">WhatsApp Gateway</h3>
-                  <span className="text-[10px] font-bold bg-emerald-50 text-emerald-600 px-2.5 py-1 rounded-full">
-                    Online & Aktif
+            {/* Kolom Kanan: Preview Pengingat Orang Tua */}
+            <aside className="flex min-w-0 flex-col gap-6 xl:col-span-4">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs sm:p-6">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                      <MessageSquare className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Pengingat Jadwal
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Template pesan untuk orang tua balita
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                    Siap Kirim
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-500">Pesan resmi tersinkronisasi server Kemenkes RI dengan enkripsi TLS.</p>
-
-                {/* Preview Pesan Kotak */}
-                <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-[11px] text-slate-600 space-y-1 font-mono">
-                  <p className="font-bold text-slate-800">PREVIEW PESAN OTOMATIS:</p>
-                  <p>&quot;Halo Bunda [Nama_Ibu], mengingatkan jadwal Posyandu Balita an. [Nama_Anak] pada Rabu 13 Nov 2024 jam 08:30 di Balai RW 04. Mohon bawa Buku KIA/KMS. Terima kasih - Kader Posyandu Mawar 04.&quot;</p>
+                <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Preview Pesan Otomatis
+                  </p>
+                  <p>
+                    &ldquo;Halo Bunda [Nama_Ibu], mengingatkan jadwal Posyandu
+                    Balita an. [Nama_Anak] pada {jadwalTerdekat.hari},{" "}
+                    {jadwalTerdekat.tanggalLabel} pukul {jadwalTerdekat.waktu}{" "}
+                    di {jadwalTerdekat.lokasi}. Mohon bawa Buku KIA/KMS.
+                    Terima kasih — Kader Posyandu Mawar 04.&rdquo;
+                  </p>
                 </div>
 
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Validitas Nomor WhatsApp:</span>
-                    <span className="font-bold text-emerald-600">62 / 65 Balita (95%)</span>
-                  </div>
-                </div>
-
-                <button className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2">
-                  <Send className="w-4 h-4" />
-                  Kirim Blast Notifikasi Sekarang
-                </button>
-              </div>
-
-              {/* Kader & Nakes Piket */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Kader & Nakes Piket</h3>
-                  <span className="text-xs text-[#00A896] font-semibold cursor-pointer hover:underline">Kelola &rarr;</span>
-                </div>
-                <p className="text-xs text-slate-500">Penugasan meja pelayanan 5 langkah Posyandu Mawar 04 (Rabu, 13 Nov).</p>
-
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between p-2.5 bg-gray-50 rounded-xl">
-                    <div>
-                      <p className="font-bold text-slate-800">Ibu Siti Rahayu</p>
-                      <p className="text-[11px] text-slate-500">Meja 1: Pendaftaran & NIK</p>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">✓</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 bg-gray-50 rounded-xl">
-                    <div>
-                      <p className="font-bold text-slate-800">Ibu Nurul Hidayati</p>
-                      <p className="text-[11px] text-slate-500">Meja 2: Penimbangan BB/TB</p>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">✓</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 bg-gray-50 rounded-xl">
-                    <div>
-                      <p className="font-bold text-slate-800">Ibu Ratna Wulandari</p>
-                      <p className="text-[11px] text-slate-500">Meja 3: Pencatatan Buku KIA</p>
-                    </div>
-                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">✓</span>
-                  </div>
+                <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+                  <span>Target penerima</span>
+                  <span className="font-bold text-slate-800">
+                    {jadwalTerdekat.targetBalita} Orang Tua
+                  </span>
                 </div>
               </div>
-
-              {/* Logistik & Suplemen */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Logistik & Suplemen</h3>
-                  <span className="text-xs text-[#00A896] font-semibold cursor-pointer hover:underline">Lengkap</span>
-                </div>
-                <p className="text-xs text-slate-500">Kesiapan paket intervensi nutrisi dan obat Puskesmas Cilandak.</p>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                    <span className="text-slate-700">Kapsul Vitamin A Merah (100K IU)</span>
-                    <span className="font-bold text-emerald-600">80 pcs (Cukup)</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                    <span className="text-slate-700">Paket PMT Pangan Lokal (Telur & Ikan)</span>
-                    <span className="font-bold text-emerald-600">65 box</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                    <span className="text-slate-700">Form Rujukan Klinis Stunting</span>
-                    <span className="font-bold text-slate-700">25 lbr</span>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
+            </aside>
           </div>
-
         </div>
       </main>
+
+      {/* Modal Tambah Jadwal */}
+      {modalTerbuka && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-2xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 shadow-xl sm:p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                Buat Jadwal Posyandu Baru
+              </h2>
+              <button
+                aria-label="Tutup modal"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setModalTerbuka(false)}
+                type="button"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form className="mt-4 space-y-3.5" onSubmit={handleTambahJadwal}>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Nama Kegiatan
+                </label>
+                <input
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#00A896] focus:outline-none"
+                  onChange={(e) => setJudulBaru(e.target.value)}
+                  placeholder="Contoh: Posyandu & Pemberian PMT"
+                  required
+                  type="text"
+                  value={judulBaru}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Tanggal
+                  </label>
+                  <input
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#00A896] focus:outline-none"
+                    onChange={(e) => setTanggalBaru(e.target.value)}
+                    required
+                    type="text"
+                    value={tanggalBaru}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Waktu
+                  </label>
+                  <input
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#00A896] focus:outline-none"
+                    onChange={(e) => setWaktuBaru(e.target.value)}
+                    required
+                    type="text"
+                    value={waktuBaru}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Lokasi Kegiatan
+                </label>
+                <input
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#00A896] focus:outline-none"
+                  onChange={(e) => setLokasiBaru(e.target.value)}
+                  required
+                  type="text"
+                  value={lokasiBaru}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Target Sasaran Balita
+                </label>
+                <input
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 focus:border-[#00A896] focus:outline-none"
+                  onChange={(e) => setTargetBaru(e.target.value)}
+                  required
+                  type="number"
+                  value={targetBaru}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:text-sm"
+                  onClick={() => setModalTerbuka(false)}
+                  type="button"
+                >
+                  Batal
+                </button>
+                <button
+                  className="rounded-xl bg-[#00A896] px-4 py-2 text-xs font-semibold text-white hover:bg-[#008f80] sm:text-sm"
+                  type="submit"
+                >
+                  Simpan Jadwal
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

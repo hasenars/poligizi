@@ -39,3 +39,46 @@ export interface CatatanPenimbangan {
   statusGizi: StatusGizi;
   catatanKader?: string;
 }
+
+export interface BalitaPenimbanganDashboard {
+  id: string;
+  nik: string;
+  nama: string;
+  usia: string;
+  gender: 'L' | 'P';
+  tglTimbang: string;
+  bb: string;
+  tb: string;
+  lila: string;
+  status: StatusGizi;
+  rtRw: string;
+}
+
+export interface KaderBalita {
+  id: string;
+  nik: string;
+  nama: string;
+  gender: 'L' | 'P';
+  tglLahir: string;
+  usia: string;
+  namaIbu: string;
+  nikIbu: string;
+  rtRw: string;
+  bbTerakhir: string;
+  tbTerakhir: string;
+  lilaTerakhir: string;
+  tglTimbangTerakhir: string;
+  status: StatusGizi;
+}
+
+export interface KaderPenimbanganRecord {
+  id: string;
+  balitaId: string;
+  tanggal: string;
+  bb: string;
+  tb: string;
+  lila: string;
+  lk: string;
+  posisi: 'terlentang' | 'berdiri';
+  edema: 'tidak' | 'ada';
+}

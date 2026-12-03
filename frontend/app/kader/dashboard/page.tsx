@@ -1,494 +1,588 @@
-'use client';
+"use client";
 
-import React from 'react';
-import { 
-  Users, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Download, 
-  PlusCircle, 
-  Search, 
+import { useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Baby,
   Bell,
-  ChevronRight,
-  Calendar,
-  FileText
-} from 'lucide-react';
-import { SidebarKader } from '@/components/SidebarKader';
-import { BadgeStatus } from '@/components/ui/Badge';
-import { StatusGizi } from '@/types';
+  CalendarDays,
+  CheckCircle2,
+  ClipboardPlus,
+  Download,
+  Search,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { SidebarKader } from "@/components/SidebarKader";
 
-// Dummy data untuk tabel balita penimbangan terkini
-const balitaList = [
+type StatusGiziLabel = "Normal" | "Risiko Stunting" | "Stunting";
+
+interface BalitaTerpantau {
+  id: string;
+  nama: string;
+  usiaBulan: number;
+  namaOrangTua: string;
+  rtRw: string;
+  bbKg: number;
+  tbCm: number;
+  lilaCm: number;
+  status: StatusGiziLabel;
+  tanggalPeriksa: string;
+}
+
+const ringkasanStatistik = [
   {
-    id: '1',
-    nik: '3271038491020001',
-    nama: 'Muhammad Bilal',
-    usia: '18 Bln',
-    gender: 'L',
-    tglTimbang: '12 Okt 2024',
-    bb: '10.8 kg',
-    tb: '81.2 cm',
-    lila: '14.5 cm',
-    status: 'normal' as StatusGizi,
+    label: "Total Balita Terpantau",
+    nilai: "248",
+    satuan: "Anak",
+    badge: "+12 anak baru",
+    badgeClass: "bg-[#00A896]/10 text-[#008f80]",
+    icon: Users,
+    catatanKiri: "Target Posyandu 260 anak",
+    catatanKanan: "94.2%",
+    catatanKananClass: "text-slate-600",
   },
   {
-    id: '2',
-    nik: '3271038491020087',
-    nama: 'Aisha Nur Syifa',
-    usia: '14 Bln',
-    gender: 'P',
-    tglTimbang: '12 Okt 2024',
-    bb: '7.2 kg',
-    tb: '69.5 cm',
-    lila: '11.4 cm',
-    status: 'stunting' as StatusGizi,
+    label: "Status Gizi Normal",
+    nilai: "214",
+    satuan: "Anak",
+    badge: "86.3% Optimal",
+    badgeClass: "bg-emerald-50 text-emerald-700",
+    icon: CheckCircle2,
+    catatanKiri: "Pita Hijau Buku KIA",
+    catatanKanan: "+18 Bln Ini",
+    catatanKananClass: "text-[#008f80]",
   },
   {
-    id: '3',
-    nik: '3271038491020042',
-    nama: 'Rayyan Al-Ghifari',
-    usia: '9 Bln',
-    gender: 'L',
-    tglTimbang: '11 Okt 2024',
-    bb: '6.8 kg',
-    tb: '67.0 cm',
-    lila: '10.9 cm',
-    status: 'wasting' as StatusGizi,
+    label: "Risiko Stunting",
+    nilai: "22",
+    satuan: "Anak",
+    badge: "Perlu Pemantauan",
+    badgeClass: "bg-amber-50 text-amber-700",
+    icon: TrendingUp,
+    catatanKiri: "Edukasi MPASI & PMT rutin",
+    catatanKanan: "8.9%",
+    catatanKananClass: "text-amber-700",
   },
   {
-    id: '4',
-    nik: '3271038491020015',
-    nama: 'Kanza Zahra',
-    usia: '22 Bln',
-    gender: 'P',
-    tglTimbang: '11 Okt 2024',
-    bb: '9.1 kg',
-    tb: '80.5 cm',
-    lila: '11.2 cm',
-    status: 'underweight' as StatusGizi,
-  },
-  {
-    id: '5',
-    nik: '3271038491020099',
-    nama: 'Arka Danendra',
-    usia: '6 Bln',
-    gender: 'L',
-    tglTimbang: '10 Okt 2024',
-    bb: '7.9 kg',
-    tb: '66.8 cm',
-    lila: '13.8 cm',
-    status: 'normal' as StatusGizi,
-  },
-  {
-    id: '6',
-    nik: '3271038491020033',
-    nama: 'Fathiya Nabila',
-    usia: '32 Bln',
-    gender: 'P',
-    tglTimbang: '10 Okt 2024',
-    bb: '16.4 kg',
-    tb: '92.0 cm',
-    lila: '16.5 cm',
-    status: 'overweight' as StatusGizi,
+    label: "Terindikasi Stunting",
+    nilai: "12",
+    satuan: "Anak",
+    badge: "4.8% Prevalensi",
+    badgeClass: "bg-rose-50 text-rose-700",
+    icon: AlertTriangle,
+    catatanKiri: "Standar Nasional < Kemenkes",
+    catatanKanan: "14.0%",
+    catatanKananClass: "text-rose-600",
   },
 ];
 
-export default function KaderDashboard() {
+const dataBalitaAwal: BalitaTerpantau[] = [
+  {
+    id: "BLT-001",
+    nama: "Aisyah Putri Maharani",
+    usiaBulan: 18,
+    namaOrangTua: "Ibu Ratna Sari",
+    rtRw: "RT 02 / RW 04",
+    bbKg: 10.8,
+    tbCm: 81.2,
+    lilaCm: 14.5,
+    status: "Normal",
+    tanggalPeriksa: "12 Okt 2026",
+  },
+  {
+    id: "BLT-002",
+    nama: "Raka Pratama Wijaya",
+    usiaBulan: 24,
+    namaOrangTua: "Ibu Dewi Lestari",
+    rtRw: "RT 01 / RW 04",
+    bbKg: 10.4,
+    tbCm: 80.5,
+    lilaCm: 13.8,
+    status: "Risiko Stunting",
+    tanggalPeriksa: "12 Okt 2026",
+  },
+  {
+    id: "BLT-003",
+    nama: "Nadia Khairunnisa",
+    usiaBulan: 14,
+    namaOrangTua: "Ibu Yuniarti",
+    rtRw: "RT 04 / RW 04",
+    bbKg: 7.2,
+    tbCm: 69.5,
+    lilaCm: 11.4,
+    status: "Stunting",
+    tanggalPeriksa: "11 Okt 2026",
+  },
+  {
+    id: "BLT-004",
+    nama: "Zayn Malik Alfarizi",
+    usiaBulan: 30,
+    namaOrangTua: "Ibu Mega Utami",
+    rtRw: "RT 03 / RW 04",
+    bbKg: 13.2,
+    tbCm: 91.4,
+    lilaCm: 15.2,
+    status: "Normal",
+    tanggalPeriksa: "10 Okt 2026",
+  },
+];
+
+function StatusBadge({ status }: { status: StatusGiziLabel }) {
+  if (status === "Normal") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        Normal Gizi Baik
+      </span>
+    );
+  }
+  if (status === "Risiko Stunting") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+        Risiko Stunting
+      </span>
+    );
+  }
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex font-sans text-slate-800">
-      {/* Sidebar Role Kader */}
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+      <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+      Indikasi Stunting
+    </span>
+  );
+}
+
+export default function KaderDashboardPage() {
+  const [pencarian, setPencarian] = useState("");
+  const [filterStatus, setFilterStatus] = useState<"Semua" | StatusGiziLabel>(
+    "Semua"
+  );
+  const [filterWilayah, setFilterWilayah] = useState<string>("Semua");
+
+  const daftarWilayah = ["Semua", "RT 01 / RW 04", "RT 02 / RW 04", "RT 03 / RW 04", "RT 04 / RW 04"];
+
+  const hasilFilter = dataBalitaAwal.filter((item) => {
+    const cocokStatus = filterStatus === "Semua" || item.status === filterStatus;
+    const cocokWilayah =
+      filterWilayah === "Semua" || item.rtRw === filterWilayah;
+    const kataKunci = pencarian.trim().toLowerCase();
+    const cocokNama =
+      !kataKunci ||
+      item.nama.toLowerCase().includes(kataKunci) ||
+      item.namaOrangTua.toLowerCase().includes(kataKunci);
+    return cocokStatus && cocokWilayah && cocokNama;
+  });
+
+  const persenNormal = Math.round((214 / 248) * 1000) / 10;
+
+  return (
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
       <SidebarKader />
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        
-        {/* Top Header Bar */}
-        <header className="bg-white border-b border-gray-100 px-8 py-4 flex items-center justify-between sticky top-0 z-10 shadow-sm">
-          <div className="flex items-center gap-4 text-xs text-slate-500 font-medium">
-            <span className="text-[#00A896] font-semibold">Posyandu Mawar 04, Kelurahan Sukamaju</span>
-            <span>/</span>
-            <span>Monitoring Balita</span>
-            <span>/</span>
-            <span className="text-slate-800 font-semibold">Dashboard Utama</span>
-          </div>
+      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10">
+        <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
+          {/* Top Bar Breadcrumb & Info Kader */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <span className="font-semibold text-[#008f80]">
+                Posyandu Mawar 04
+              </span>
+              <span>/</span>
+              <span>Monitoring Balita</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">
+                Dashboard Utama
+              </span>
+            </div>
 
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white"></span>
-              <button className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
-                <Bell className="w-5 h-5" />
+            <div className="flex items-center gap-3">
+              <button
+                aria-label="Notifikasi"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
+                type="button"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
               </button>
-            </div>
-            <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
-              <div className="w-9 h-9 rounded-full bg-[#00A896]/10 text-[#00A896] font-bold flex items-center justify-center text-sm">
-                SR
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-slate-800">Ibu Siti Rahayu</p>
-                <p className="text-[11px] text-slate-500">Kader Posyandu Mawar 04</p>
+
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00A896]/15 text-xs font-bold text-[#008f80]">
+                  SR
+                </span>
+                <div className="hidden min-w-0 sm:block">
+                  <p className="truncate text-xs font-bold text-slate-800">
+                    Ibu Siti Rahayu
+                  </p>
+                  <p className="truncate text-[11px] text-slate-400">
+                    Kader Posyandu Mawar 04
+                  </p>
+                </div>
               </div>
             </div>
           </div>
-        </header>
 
-        {/* Dashboard Content */}
-        <div className="p-8 space-y-6">
-          
-          {/* Title & Action Buttons Header */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard Pemantauan Gizi Balita</h1>
-              <p className="text-xs text-slate-500 mt-1">
-                Posyandu Mawar 04, Kelurahan Sukamaju &bull; Periode Penimbangan Oktober 2024
+          {/* Header Halaman & Tombol Aksi */}
+          <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 md:flex-row md:items-center md:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                Dashboard Pemantauan Gizi Balita
+              </h1>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Posyandu Mawar 04, Kelurahan Sukamaju · Periode Penimbangan
+                Oktober 2026
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-slate-700 text-xs font-semibold rounded-xl transition-all shadow-sm">
-                <Download className="w-4 h-4 text-slate-500" />
-                Unduh Rekap Bulanan
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+              <button
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+                onClick={() => window.print()}
+                type="button"
+              >
+                <Download className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Unduh Rekap Bulanan</span>
               </button>
-              <button className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#00A896] hover:bg-[#008f80] text-white text-xs font-semibold rounded-xl transition-all shadow-sm shadow-[#00A896]/20">
-                <PlusCircle className="w-4 h-4" />
-                Input Penimbangan Baru
-              </button>
+              <Link
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#00A896]/20 transition hover:bg-[#008f80] sm:w-auto"
+                href="/kader/penimbangan"
+              >
+                <ClipboardPlus className="h-4 w-4 shrink-0" />
+                <span>Input Penimbangan Baru</span>
+              </Link>
             </div>
           </div>
 
-          {/* Top Stats Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            {/* Card 1: Total Balita */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#00A896] flex items-center justify-center">
-                  <Users className="w-5 h-5" />
-                </div>
-                <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full">
-                  +12 anak baru
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Balita Terpantau</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <h3 className="text-3xl font-extrabold text-slate-900">248</h3>
-                  <span className="text-xs text-slate-500">Anak</span>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-gray-50 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Target Kehadiran SKDN</span>
-                <span className="font-bold text-slate-700">94.2%</span>
-              </div>
-            </div>
+          {/* Kartu Ringkasan Statistik */}
+          <section
+            aria-label="Ringkasan statistik gizi balita"
+            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {ringkasanStatistik.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <div
+                  className="flex min-w-0 flex-col justify-between rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs transition hover:border-slate-200"
+                  key={stat.label}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold ${stat.badgeClass}`}
+                      >
+                        {stat.badge}
+                      </span>
+                    </div>
 
-            {/* Card 2: Prevalensi Stunting */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <span className="text-[11px] font-semibold bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full">
-                  12 Anak Terindikasi
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Prevalensi Stunting</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <h3 className="text-3xl font-extrabold text-rose-600">4.8%</h3>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-gray-50 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Standar Nasional &lt; Kemenkes</span>
-                <span className="font-bold text-rose-600">14.0%</span>
-              </div>
-            </div>
+                    <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {stat.label}
+                    </p>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                        {stat.nilai}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500">
+                        {stat.satuan}
+                      </span>
+                    </div>
+                  </div>
 
-            {/* Card 3: Status Gizi Normal */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <CheckCircle2 className="w-5 h-5" />
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+                    <span className="truncate text-slate-500">
+                      {stat.catatanKiri}
+                    </span>
+                    <span className={`shrink-0 font-semibold ${stat.catatanKananClass}`}>
+                      {stat.catatanKanan}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-[11px] font-semibold bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full">
-                  82.7% Optimal
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Status Gizi Normal</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <h3 className="text-3xl font-extrabold text-slate-900">205</h3>
-                  <span className="text-xs text-slate-500">Anak</span>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-gray-50 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Pita Hijau Buku KIA</span>
-                <span className="font-bold text-emerald-600">+18 Bln Ini</span>
-              </div>
-            </div>
+              );
+            })}
+          </section>
 
-            {/* Card 4: Perlu Intervensi Segera */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                  <FileText className="w-5 h-5" />
+          {/* Grid Utama: Pemeriksaan Terkini + Distribusi Status Gizi */}
+          <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-12">
+            {/* Kolom Kiri: Daftar Pemeriksaan Terkini */}
+            <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 xl:col-span-8">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                      Pemeriksaan Terkini
+                    </h2>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                      248 Data Tercatat
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                    Hasil pengukuran antropometri balita Posyandu Mawar 04
+                  </p>
                 </div>
-                <span className="text-[11px] font-semibold bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full">
-                  14 PMT + 4 Rujuk
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Perlu Intervensi Segera</p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <h3 className="text-3xl font-extrabold text-amber-600">18</h3>
-                  <span className="text-xs text-slate-500">Kasus</span>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-gray-50 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Tindak Lanjut Puskesmas</span>
-                <span className="font-bold text-slate-700">Prioritas 1</span>
-              </div>
-            </div>
 
-          </div>
-
-          {/* Main Content Split: Table List & Distribution Summary / Alerts */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Left 2 Columns: Tabel Daftar Balita Penimbangan Terkini */}
-            <div className="lg:col-span-2 bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-gray-100">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">Daftar Balita Penimbangan Terkini</h2>
-                  <p className="text-xs text-slate-500">Registrasi pengukuran antropometri fisik Posyandu Mawar 04</p>
-                </div>
-                <span className="text-xs font-semibold px-3 py-1 bg-gray-100 text-slate-600 rounded-lg">
-                  248 Data Tercatat
-                </span>
+                <Link
+                  className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#008f80] hover:underline"
+                  href="/kader/data-balita"
+                >
+                  <span>Lihat semua</span>
+                  <ArrowUpRight className="h-4 w-4" />
+                </Link>
               </div>
 
-              {/* Search & Filter Toolbar */}
-              <div className="flex flex-col sm:flex-row items-center gap-3">
-                <div className="relative flex-1 w-full">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input 
-                    type="text" 
-                    placeholder="Cari nama balita / NIK..." 
-                    className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-[#00A896] transition-colors"
-                  />
+              {/* Filter & Pencarian */}
+              <div className="mt-4 flex flex-col gap-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div className="relative sm:col-span-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      aria-label="Cari nama balita atau orang tua"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pr-3 pl-9 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#00A896] focus:bg-white focus:outline-none sm:text-sm"
+                      onChange={(e) => setPencarian(e.target.value)}
+                      placeholder="Cari nama balita / ibu..."
+                      type="text"
+                      value={pencarian}
+                    />
+                  </div>
+
+                  <select
+                    aria-label="Filter status gizi"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-700 focus:border-[#00A896] focus:bg-white focus:outline-none sm:text-sm"
+                    onChange={(e) =>
+                      setFilterStatus(
+                        e.target.value as "Semua" | StatusGiziLabel
+                      )
+                    }
+                    value={filterStatus}
+                  >
+                    <option value="Semua">Semua Status Gizi</option>
+                    <option value="Normal">Normal Gizi Baik</option>
+                    <option value="Risiko Stunting">Risiko Stunting</option>
+                    <option value="Stunting">Indikasi Stunting</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter wilayah RT/RW"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-700 focus:border-[#00A896] focus:bg-white focus:outline-none sm:text-sm"
+                    onChange={(e) => setFilterWilayah(e.target.value)}
+                    value={filterWilayah}
+                  >
+                    {daftarWilayah.map((wilayah) => (
+                      <option key={wilayah} value={wilayah}>
+                        {wilayah === "Semua" ? "Semua RT/RW" : wilayah}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                  <option>Semua Status Gizi</option>
-                  <option>Normal</option>
-                  <option>Stunting</option>
-                  <option>Wasting</option>
-                  <option>Underweight</option>
-                  <option>Overweight</option>
-                </select>
-                <select className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-slate-600 focus:outline-none focus:border-[#00A896]">
-                  <option>Semua RT/RW</option>
-                  <option>RT 01 / RW 04</option>
-                  <option>RT 02 / RW 04</option>
-                </select>
               </div>
 
-              {/* Table Data */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+              {/* Tampilan Card di Layar Kecil / HP */}
+              <div className="mt-4 space-y-3 md:hidden">
+                {hasilFilter.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+                    Tidak ada data balita yang sesuai dengan filter.
+                  </div>
+                ) : (
+                  hasilFilter.map((item) => (
+                    <div
+                      className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                      key={item.id}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#00A896]/10 text-[#008f80]">
+                            <Baby className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <Link
+                              className="block truncate text-sm font-bold text-slate-900 hover:text-[#008f80]"
+                              href={`/kader/data-balita/${item.id}`}
+                            >
+                              {item.nama}
+                            </Link>
+                            <p className="truncate text-xs text-slate-500">
+                              {item.usiaBulan} bln · {item.namaOrangTua} ·{" "}
+                              {item.rtRw}
+                            </p>
+                          </div>
+                        </div>
+                        <StatusBadge status={item.status} />
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-3 text-center">
+                        <div>
+                          <p className="text-[11px] text-slate-400">BB / TB</p>
+                          <p className="text-xs font-semibold text-slate-800">
+                            {item.bbKg} kg · {item.tbCm} cm
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-slate-400">LiLA</p>
+                          <p className="text-xs font-semibold text-slate-800">
+                            {item.lilaCm} cm
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-slate-400">Tanggal</p>
+                          <p className="text-xs font-semibold text-slate-800">
+                            {item.tanggalPeriksa}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Tampilan Tabel di Tablet & Desktop */}
+              <div className="mt-4 hidden w-full overflow-x-auto md:block">
+                <table className="w-full min-w-[640px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-gray-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-3">Nama Balita & NIK</th>
-                      <th className="py-3 px-3">Usia</th>
-                      <th className="py-3 px-3">Gender</th>
-                      <th className="py-3 px-3">Tgl Timbang</th>
-                      <th className="py-3 px-3">Hasil Ukur (BB / TB / LILA)</th>
-                      <th className="py-3 px-3">Status Gizi</th>
+                    <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="py-3 pr-3">Balita / Orang Tua</th>
+                      <th className="px-3 py-3">Tgl Timbang</th>
+                      <th className="px-3 py-3">Hasil Ukur (BB / TB / LiLA)</th>
+                      <th className="py-3 pl-3 text-right">Status Gizi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50 text-xs">
-                    {balitaList.map((item) => (
-                      <tr key={item.id} className="hover:bg-gray-50/80 transition-colors">
-                        <td className="py-3.5 px-3">
-                          <p className="font-bold text-slate-800">{item.nama}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">{item.nik}</p>
-                        </td>
-                        <td className="py-3.5 px-3 font-medium text-slate-600">{item.usia}</td>
-                        <td className="py-3.5 px-3">
-                          <span className={`inline-flex w-6 h-6 items-center justify-center rounded-full font-bold text-[10px] ${item.gender === 'L' ? 'bg-sky-50 text-sky-600' : 'bg-pink-50 text-pink-600'}`}>
-                            {item.gender}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-3 text-slate-600">{item.tglTimbang}</td>
-                        <td className="py-3.5 px-3 font-medium text-slate-700">
-                          <p>{item.bb}</p>
-                          <p className="text-[11px] text-slate-500">{item.tb} &bull; {item.lila}</p>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <BadgeStatus status={item.status} />
+                  <tbody className="divide-y divide-slate-100">
+                    {hasilFilter.length === 0 ? (
+                      <tr>
+                        <td
+                          className="py-8 text-center text-sm text-slate-500"
+                          colSpan={4}
+                        >
+                          Tidak ada data balita yang sesuai dengan filter.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      hasilFilter.map((item) => (
+                        <tr
+                          className="transition hover:bg-slate-50/80"
+                          key={item.id}
+                        >
+                          <td className="py-3.5 pr-3">
+                            <Link
+                              className="block font-semibold text-slate-900 hover:text-[#008f80]"
+                              href={`/kader/data-balita/${item.id}`}
+                            >
+                              {item.nama}
+                            </Link>
+                            <span className="block text-xs text-slate-500">
+                              {item.usiaBulan} bln · {item.namaOrangTua} (
+                              {item.rtRw})
+                            </span>
+                          </td>
+                          <td className="px-3 py-3.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+                            {item.tanggalPeriksa}
+                          </td>
+                          <td className="px-3 py-3.5">
+                            <p className="text-xs font-bold text-slate-800">
+                              {item.bbKg} kg · {item.tbCm} cm
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              LiLA {item.lilaCm} cm
+                            </p>
+                          </td>
+                          <td className="py-3.5 pl-3 text-right whitespace-nowrap">
+                            <StatusBadge status={item.status} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
+            </section>
 
-              {/* Table Pagination Info */}
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Menampilkan 1-6 dari 248 data balita terdaftar</span>
-                <div className="flex items-center gap-2">
-                  <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50">Sebelumnya</button>
-                  <span className="font-bold text-slate-700">1 / 42</span>
-                  <button className="px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Selanjutnya</button>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Right Column: Distribusi Status Gizi & Perhatian Mendesak */}
-            <div className="space-y-6">
-              
-              {/* Distribusi Status Gizi */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Distribusi Status Gizi</h3>
-                  <span className="text-[11px] text-slate-400">Standar Baku Antropometri WHO</span>
+            {/* Kolom Kanan: Distribusi Status Gizi & Jadwal */}
+            <aside className="flex min-w-0 flex-col gap-6 xl:col-span-4">
+              <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-2xs sm:p-6">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Distribusi Status Gizi
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Standar Baku Antropometri WHO
+                    </p>
+                  </div>
                 </div>
 
-                {/* Donut Chart Mock visual */}
-                <div className="flex items-center justify-center py-4">
-                  <div className="relative w-36 h-36 rounded-full border-8 border-emerald-500 flex items-center justify-center text-center shadow-inner">
-                    <div>
-                      <span className="text-2xl font-black text-slate-900">248</span>
-                      <p className="text-[10px] text-slate-500 font-semibold uppercase">Balita Terdata</p>
+                <div className="my-6 flex flex-col items-center justify-center">
+                  <div
+                    className="flex h-40 w-40 items-center justify-center rounded-full p-3.5"
+                    style={{
+                      background: `conic-gradient(#00A896 ${persenNormal}%, #f59e0b ${persenNormal}% 95.2%, #f43f5e 95.2% 100%)`,
+                    }}
+                  >
+                    <div className="flex h-full w-full flex-col items-center justify-center rounded-full bg-white text-center">
+                      <span className="text-2xl font-bold text-slate-900">
+                        248
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Balita Terdata
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Legend List */}
-                <div className="space-y-2 text-xs">
+                <div className="space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-emerald-500"></span>
-                      <span className="text-slate-600">Normal (Pita Hijau)</span>
-                    </div>
-                    <span className="font-bold text-slate-800">205 (82.7%)</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-amber-500"></span>
-                      <span className="text-slate-600">Gizi Kurang (Underweight)</span>
-                    </div>
-                    <span className="font-bold text-slate-800">18 (7.3%)</span>
+                    <span className="flex items-center gap-2 font-medium text-slate-600">
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#00A896]" />
+                      Normal (Pita Hijau)
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      214 (86.3%)
+                    </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-rose-500"></span>
-                      <span className="text-slate-600">Stunting / Pendek</span>
-                    </div>
-                    <span className="font-bold text-slate-800">12 (4.8%)</span>
+                    <span className="flex items-center gap-2 font-medium text-slate-600">
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                      Risiko Stunting
+                    </span>
+                    <span className="font-bold text-slate-900">22 (8.9%)</span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full bg-orange-500"></span>
-                      <span className="text-slate-600">Risiko Gizi Lebih</span>
-                    </div>
-                    <span className="font-bold text-slate-800">13 (5.2%)</span>
+                    <span className="flex items-center gap-2 font-medium text-slate-600">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                      Indikasi Stunting
+                    </span>
+                    <span className="font-bold text-slate-900">12 (4.8%)</span>
                   </div>
                 </div>
               </div>
 
-              {/* Perhatian Mendesak */}
-              <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Perhatian Mendesak</h3>
-                  <span className="px-2 py-0.5 bg-rose-50 text-rose-600 text-[11px] font-bold rounded-full">3 Balita</span>
-                </div>
-
-                <div className="space-y-3 text-xs">
-                  {/* Alert Item 1 */}
-                  <div className="p-3 bg-rose-50/50 border border-rose-100 rounded-xl space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">Aisha Nur Syifa (14 Bln)</span>
-                      <span className="px-1.5 py-0.5 bg-rose-500 text-white font-bold text-[10px] rounded">2T STUNTING</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600">BB tidak naik 2x berturut-turut. Z-Score PB/U: -2.8 SD.</p>
-                    <p className="text-[11px] font-semibold text-rose-700">💡 Rekomendasi: Rujuk Dokter Puskesmas & Intervensi PMT Pangan Lokal.</p>
-                  </div>
-
-                  {/* Alert Item 2 */}
-                  <div className="p-3 bg-rose-50/50 border border-rose-100 rounded-xl space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">Rayyan Al-Ghifari (9 Bln)</span>
-                      <span className="px-1.5 py-0.5 bg-rose-600 text-white font-bold text-[10px] rounded">SEVERELY STUNTED</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600">Z-Score PB/U: -3.1 SD (Sangat Pendek), LILA: 10.9 cm.</p>
-                    <p className="text-[11px] font-semibold text-rose-700">💡 Rekomendasi: Verifikasi ulang alat ukur & Intervensi Protein Hewani intensif.</p>
-                  </div>
-
-                  {/* Alert Item 3 */}
-                  <div className="p-3 bg-amber-50/50 border border-amber-100 rounded-xl space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">Kanza Zahra (22 Bln)</span>
-                      <span className="px-1.5 py-0.5 bg-amber-500 text-white font-bold text-[10px] rounded">LILA KUNING</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600">LILA 11.2 cm &bull; Berat badan stagnan 3 bulan terakhir.</p>
-                    <p className="text-[11px] font-semibold text-amber-800">💡 Rekomendasi: Paket Pemberian Makanan Tambahan (PMT) Pemulihan 90 hari.</p>
-                  </div>
-                </div>
-
-                <button className="w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-slate-700 font-semibold text-xs rounded-xl transition-colors flex items-center justify-center gap-1">
-                  Buka Semua Daftar Peringatan (18 Anak) <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-            </div>
-
-          </div>
-
-          {/* Bottom Banner: Jadwal Penimbangan Berikutnya & Protokol */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-6">
-            
-            {/* Protokol Penanganan */}
-            <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm flex flex-col justify-between space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#00A896] flex items-center justify-center shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Protokol Penanganan Balita 2T (Tidak Naik Berat Badan 2x)</h3>
-                  <p className="text-xs text-slate-500 mt-1">Wajib dirujuk ke Tenaga Gizi Puskesmas untuk konfirmasi konvergensi stunting dan penentuan paket PMT.</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                <span className="text-[11px] text-slate-400">Standar Operasional Prosedur Kemenkes</span>
-                <button className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors">
-                  Unduh SOP
-                </button>
-              </div>
-            </div>
-
-            {/* Jadwal Penimbangan Berikutnya */}
-            <div className="bg-[#00A896] text-white rounded-2xl p-6 shadow-md shadow-[#00A896]/20 flex flex-col justify-between space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full text-white">
-                    Jadwal Penimbangan Berikutnya
+              <div className="rounded-2xl border border-[#00A896]/20 bg-[#00A896]/5 p-5">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896] text-white">
+                    <CalendarDays className="h-5 w-5" />
                   </span>
-                  <h3 className="text-lg font-bold mt-2">Rabu, 13 November 2024</h3>
-                  <p className="text-xs text-teal-100 mt-0.5">Balai Warga RW 04 &bull; Pukul 08:30 - 12:00 WIB</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900">
+                      Posyandu Berikutnya
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-[#008f80]">
+                      Kamis, 12 November 2026 · 08.00 WIB
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Balai RW 04 Kelurahan Sukamaju
+                    </p>
+                  </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-white" />
-                </div>
+                <Link
+                  className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#008f80] shadow-2xs transition hover:bg-slate-50"
+                  href="/kader/jadwal"
+                >
+                  Kelola Jadwal Posyandu
+                </Link>
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-teal-600 text-xs">
-                <span>Target: 250 Balita</span>
-                <button className="px-4 py-2 bg-white text-[#00A896] hover:bg-teal-50 font-bold rounded-xl transition-colors shadow-sm">
-                  Kirim WhatsApp Blast
-                </button>
-              </div>
-            </div>
-
+            </aside>
           </div>
-
         </div>
       </main>
     </div>
