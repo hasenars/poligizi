@@ -13,9 +13,10 @@ class OrangTuaController extends Controller
     public function dashboard(Request $request)
     {
         $user = $request->user();
+        $userId = $user->id_user ?? $user->id;
 
         // Cari profil orang tua berdasarkan user yang sedang login
-        $orangTua = OrangTua::where('id_user', $user->id)->first();
+        $orangTua = OrangTua::where('id_user', $userId)->first();
 
         if (!$orangTua) {
             return response()->json([
@@ -24,7 +25,7 @@ class OrangTuaController extends Controller
             ], 404);
         }
 
-        // Ambil hanya balita milik orang tua tersebut beserta riwayat penimbangan & rekomendasi
+        // Ambil balita milik orang tua tersebut beserta riwayat penimbangan & rekomendasi
         $daftarBalita = Balita::with([
             'penimbangan' => function ($query) {
                 $query->orderBy('tanggal_pengukuran', 'asc');
@@ -55,7 +56,8 @@ class OrangTuaController extends Controller
     public function bacaNotifikasi(Request $request, $id_notifikasi)
     {
         $user = $request->user();
-        $orangTua = OrangTua::where('id_user', $user->id)->firstOrFail();
+        $userId = $user->id_user ?? $user->id;
+        $orangTua = OrangTua::where('id_user', $userId)->firstOrFail();
 
         $notif = Notifikasi::where('id_notifikasi', $id_notifikasi)
             ->where('id_orangtua', $orangTua->id_orangtua)

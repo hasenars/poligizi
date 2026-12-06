@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\AturanRekomendasi;
 use App\Models\Balita;
 use App\Models\HasilKlasifikasi;
 use App\Models\Notifikasi;
 use App\Models\Penimbangan;
 use App\Models\RekomendasiBalita;
+use App\Services\RekomendasiContentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -16,6 +16,10 @@ use Illuminate\Support\Facades\Log;
 
 class PenimbanganController extends Controller
 {
+    public function __construct(
+        private readonly RekomendasiContentService $rekomendasiService
+    ) {}
+
     public function index()
     {
         $data = Penimbangan::with([
@@ -58,17 +62,19 @@ class PenimbanganController extends Controller
         return DB::transaction(function () use ($validated) {
             $balita = Balita::findOrFail($validated['id_balita']);
 
-            // 1. Panggil Python ML Service untuk prediksi otomatis (fallback ke input/normal jika service mati)
+            // 1. Panggil Python ML Service untuk prediksi 5 kelas + Z-score
             $mlResult = [
-                'status_gizi_ml' => $validated['status_gizi_ml'] ?? 'normal',
+                'status_gizi_ml' => strtolower((string) ($validated['status_gizi_ml'] ?? 'normal')),
+                'confidence_percent' => null,
                 'zscore_bbu' => $validated['zscore_bbu'] ?? null,
                 'zscore_tbu' => $validated['zscore_tbu'] ?? null,
                 'zscore_bbtb' => $validated['zscore_bbtb'] ?? null,
             ];
 
             try {
-                $response = Http::timeout(5)->post(env('ML_SERVICE_URL', 'http://127.0.0.1:8001') . '/predict', [
-                    'umur_bulan' => $validated['usia_bulan'],
+                $mlBaseUrl = rtrim((string) env('ML_SERVICE_URL', 'http://127.0.0.1:8000'), '/');
+                $response = Http::timeout(5)->post($mlBaseUrl . '/predict', [
+                    'umur_bulan' => (int) $validated['usia_bulan'],
                     'jenis_kelamin' => $balita->jenis_kelamin,
                     'bb_kg' => (float) $validated['berat_badan_kg'],
                     'tb_cm' => (float) $validated['tinggi_badan_cm'],
@@ -76,7 +82,8 @@ class PenimbanganController extends Controller
 
                 if ($response->successful()) {
                     $json = $response->json();
-                    $mlResult['status_gizi_ml'] = $json['status_gizi_ml'] ?? $mlResult['status_gizi_ml'];
+                    $mlResult['status_gizi_ml'] = strtolower((string) ($json['status_gizi_ml'] ?? $mlResult['status_gizi_ml']));
+                    $mlResult['confidence_percent'] = $json['confidence_percent'] ?? null;
                     $mlResult['zscore_bbu'] = $json['zscore_bbu'] ?? $mlResult['zscore_bbu'];
                     $mlResult['zscore_tbu'] = $json['zscore_tbu'] ?? $mlResult['zscore_tbu'];
                     $mlResult['zscore_bbtb'] = $json['zscore_bbtb'] ?? $mlResult['zscore_bbtb'];
@@ -99,7 +106,7 @@ class PenimbanganController extends Controller
             ]);
 
             $statusGizi = $mlResult['status_gizi_ml'];
-            $isFlagged = $statusGizi !== 'normal' || $validated['lingkar_lengan_lila_cm'] < 12.5;
+            $isFlagged = $statusGizi !== 'normal' || (float) $validated['lingkar_lengan_lila_cm'] < 12.5;
 
             // 3. Simpan Hasil Klasifikasi (ML + Z-Score)
             $hasil = HasilKlasifikasi::create([
@@ -115,35 +122,35 @@ class PenimbanganController extends Controller
                 'catatan_petugas' => $validated['catatan_petugas'] ?? null,
             ]);
 
-            // 4. RULE ENGINE: Ambil aturan berdasarkan Status Gizi + Panduan Kelompok Usia
-            $usia = $validated['usia_bulan'];
-            $aturanStatus = AturanRekomendasi::where('status_gizi_target', $statusGizi)->first();
-            $aturanUsia = AturanRekomendasi::where('status_gizi_target', 'panduan_usia')
-                ->where('kelompok_usia_min', '<=', $usia)
-                ->where('kelompok_usia_max', '>=', $usia)
-                ->first();
+            // 4. CONTENT-BASED FILTERING: Cocokkan profil balita dengan katalog aturan & pisahkan POV
+            $profile = $this->rekomendasiService->buildBalitaProfile(
+                balita: $balita,
+                usiaBulan: (int) $validated['usia_bulan'],
+                statusGizi: $statusGizi,
+                lilaCm: (float) $validated['lingkar_lengan_lila_cm'],
+                zscoreBbu: $mlResult['zscore_bbu'] !== null ? (float) $mlResult['zscore_bbu'] : null,
+                zscoreTbu: $mlResult['zscore_tbu'] !== null ? (float) $mlResult['zscore_tbu'] : null,
+                zscoreBbtb: $mlResult['zscore_bbtb'] !== null ? (float) $mlResult['zscore_bbtb'] : null,
+                excludePenimbanganId: (int) $penimbangan->id_penimbangan
+            );
 
+            $cbfResult = $this->rekomendasiService->recommend($profile);
             $rekomendasiTersimpan = [];
 
-            if ($aturanStatus) {
-                $rekomendasiTersimpan[] = RekomendasiBalita::create([
-                    'id_hasil' => $hasil->id_hasil,
-                    'id_aturan' => $aturanStatus->id_aturan,
-                    'detail_saran_tindak_lanjut' => "[Status Gizi: " . strtoupper($statusGizi) . "] "
-                        . $aturanStatus->teks_edukasi_gizi . " | Pemantauan: "
-                        . $aturanStatus->teks_pmt_lokal . " | Tindak Lanjut: "
-                        . $aturanStatus->tindak_lanjut_rujukan,
-                ]);
-            }
+            foreach ($cbfResult['selected_items'] as $item) {
+                $rule = $item['rule'];
+                $score = $item['score'];
+                $prefix = $rule->status_gizi_target === 'panduan_usia'
+                    ? "[Panduan Usia {$validated['usia_bulan']} Bln | Skor {$score}] "
+                    : "[Status Gizi: " . strtoupper($statusGizi) . " | Skor {$score}] ";
 
-            if ($aturanUsia) {
                 $rekomendasiTersimpan[] = RekomendasiBalita::create([
                     'id_hasil' => $hasil->id_hasil,
-                    'id_aturan' => $aturanUsia->id_aturan,
-                    'detail_saran_tindak_lanjut' => "[Panduan Usia {$usia} Bulan] "
-                        . $aturanUsia->teks_edukasi_gizi . " | "
-                        . $aturanUsia->teks_pmt_lokal . " | "
-                        . $aturanUsia->tindak_lanjut_rujukan,
+                    'id_aturan' => $rule->id_aturan,
+                    'detail_saran_tindak_lanjut' => $prefix
+                        . $rule->teks_edukasi_gizi
+                        . " | Pemantauan: " . $rule->teks_pmt_lokal
+                        . " | Tindak Lanjut: " . $rule->tindak_lanjut_rujukan,
                 ]);
             }
 
@@ -158,11 +165,17 @@ class PenimbanganController extends Controller
 
             return response()->json([
                 'status' => 'success',
-                'message' => 'Data penimbangan, klasifikasi, dan rekomendasi berhasil diproses.',
+                'message' => 'Data penimbangan, klasifikasi, dan rekomendasi Content-Based Filtering berhasil diproses.',
                 'data' => $penimbangan->load([
                     'balita.orangTua',
                     'hasilKlasifikasi.rekomendasiBalita.aturanRekomendasi',
                 ]),
+                'rekomendasi_by_pov' => $cbfResult['by_pov'],
+                'content_based_filtering' => [
+                    'profile' => $cbfResult['profile'],
+                    'confidence_percent' => $mlResult['confidence_percent'],
+                    'top_candidates' => $cbfResult['scored_candidates'],
+                ],
             ], 201);
         });
     }
