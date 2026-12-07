@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -16,6 +16,9 @@ import {
 import { SidebarAdmin } from "@/components/SidebarAdmin";
 import type { StatusGizi } from "@/types";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
+
 interface RekapPosyandu {
   posyandu: string;
   totalBalita: number;
@@ -26,7 +29,7 @@ interface RekapPosyandu {
   overweight: number;
 }
 
-const dataPosyandu: RekapPosyandu[] = [
+const fallbackDataPosyandu: RekapPosyandu[] = [
   {
     posyandu: "Posyandu Mawar 04",
     totalBalita: 96,
@@ -56,68 +59,171 @@ const dataPosyandu: RekapPosyandu[] = [
   },
 ];
 
-const sebaranStatusGizi: Array<{
-  status: StatusGizi;
-  label: string;
-  jumlah: number;
-  persen: number;
-  barClass: string;
-  badgeClass: string;
-}> = [
-  {
-    status: "normal",
-    label: "Normal",
-    jumlah: 214,
-    persen: 86.3,
-    barClass: "bg-[#00A896]",
-    badgeClass: "bg-[#00A896]/10 text-[#008f80]",
-  },
-  {
-    status: "stunting",
-    label: "Stunting",
-    jumlah: 12,
-    persen: 4.8,
-    barClass: "bg-rose-500",
-    badgeClass: "bg-rose-50 text-rose-700",
-  },
-  {
-    status: "wasting",
-    label: "Wasting",
-    jumlah: 9,
-    persen: 3.6,
-    barClass: "bg-amber-400",
-    badgeClass: "bg-amber-50 text-amber-700",
-  },
-  {
-    status: "underweight",
-    label: "Underweight",
-    jumlah: 8,
-    persen: 3.2,
-    barClass: "bg-orange-400",
-    badgeClass: "bg-orange-50 text-orange-700",
-  },
-  {
-    status: "overweight",
-    label: "Overweight",
-    jumlah: 5,
-    persen: 2.0,
-    barClass: "bg-teal-600",
-    badgeClass: "bg-teal-50 text-teal-700",
-  },
-];
+function normalizeStatusKey(raw?: string): StatusGizi | null {
+  if (!raw) return null;
+  const cleaned = raw.toLowerCase().trim();
+  if (cleaned === "normal") return "normal";
+  if (cleaned.includes("stunt")) return "stunting";
+  if (cleaned.includes("wast")) return "wasting";
+  if (cleaned.includes("under")) return "underweight";
+  if (cleaned.includes("over")) return "overweight";
+  return null;
+}
+
+function getAuthToken(): string {
+  if (typeof window === "undefined") return "";
+  return (
+    localStorage.getItem("poligizi_admin_token") ||
+    localStorage.getItem("poligizi_kader_token") ||
+    localStorage.getItem("poligizi_auth_token") ||
+    ""
+  );
+}
 
 export default function AdminDashboardPage() {
   const [filterPosyandu, setFilterPosyandu] = useState<string>("Semua");
-
-  const posyanduTampil =
-    filterPosyandu === "Semua"
-      ? dataPosyandu
-      : dataPosyandu.filter((item) => item.posyandu === filterPosyandu);
-
-  const totalBalita = posyanduTampil.reduce(
-    (acc, item) => acc + item.totalBalita,
-    0
+  const [dataPosyandu, setDataPosyandu] =
+    useState<RekapPosyandu[]>(fallbackDataPosyandu);
+  const [apiSebaran, setApiSebaran] = useState<Record<string, number> | null>(
+    null
   );
+  const [totalBalitaApi, setTotalBalitaApi] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadAdminDashboard() {
+      const token = getAuthToken();
+      const headers: HeadersInit = {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+
+      try {
+        const [dashRes, balitaRes] = await Promise.allSettled([
+          fetch(`${API_BASE_URL}/admin/dashboard`, { headers }),
+          fetch(`${API_BASE_URL}/balita`, { headers }),
+        ]);
+
+        if (!active) return;
+
+        let rekapMap = new Map<string, RekapPosyandu>();
+
+        if (balitaRes.status === "fulfilled" && balitaRes.value.ok) {
+          const balitaJson = await balitaRes.value.json();
+          const listBalita = Array.isArray(balitaJson?.data)
+            ? balitaJson.data
+            : Array.isArray(balitaJson)
+            ? balitaJson
+            : [];
+
+          for (const item of listBalita) {
+            const unitName = String(
+              item?.posyandu_unit || item?.posyandu || ""
+            ).trim();
+            if (!unitName) continue;
+
+            if (!rekapMap.has(unitName)) {
+              rekapMap.set(unitName, {
+                posyandu: unitName,
+                totalBalita: 0,
+                normal: 0,
+                stunting: 0,
+                wasting: 0,
+                underweight: 0,
+                overweight: 0,
+              });
+            }
+
+            const row = rekapMap.get(unitName)!;
+            row.totalBalita += 1;
+
+            const latestPenimbangan = Array.isArray(item?.penimbangan)
+              ? item.penimbangan[item.penimbangan.length - 1]
+              : item?.penimbangan_terbaru || null;
+
+            const rawStatus =
+              latestPenimbangan?.hasil_klasifikasi?.status_gizi_ml ||
+              item?.status_gizi_ml ||
+              item?.status_gizi ||
+              "normal";
+
+            const st = normalizeStatusKey(String(rawStatus));
+            if (st === "normal") row.normal += 1;
+            else if (st === "stunting") row.stunting += 1;
+            else if (st === "wasting") row.wasting += 1;
+            else if (st === "underweight") row.underweight += 1;
+            else if (st === "overweight") row.overweight += 1;
+          }
+        }
+
+        if (dashRes.status === "fulfilled" && dashRes.value.ok) {
+          const dashJson = await dashRes.value.json();
+          const d = dashJson?.data || {};
+
+          if (typeof d.total_balita === "number") {
+            setTotalBalitaApi(d.total_balita);
+          }
+
+          if (d.sebaran_status_gizi && typeof d.sebaran_status_gizi === "object") {
+            setApiSebaran(d.sebaran_status_gizi);
+          }
+
+          if (Array.isArray(d.rekap_posyandu) && d.rekap_posyandu.length > 0) {
+            rekapMap = new Map<string, RekapPosyandu>();
+            for (const r of d.rekap_posyandu) {
+              const name = String(r.posyandu || r.posyandu_unit || "").trim();
+              if (!name) continue;
+              rekapMap.set(name, {
+                posyandu: name,
+                totalBalita: Number(r.total_balita ?? r.totalBalita ?? 0),
+                normal: Number(r.normal ?? 0),
+                stunting: Number(r.stunting ?? 0),
+                wasting: Number(r.wasting ?? 0),
+                underweight: Number(r.underweight ?? 0),
+                overweight: Number(r.overweight ?? 0),
+              });
+            }
+          }
+        }
+
+        if (rekapMap.size > 0) {
+          setDataPosyandu(Array.from(rekapMap.values()));
+        }
+      } catch {
+        // Tetap gunakan data fallback bila jaringan/API belum aktif
+      }
+    }
+
+    loadAdminDashboard();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const daftarUnitPosyandu = useMemo(() => {
+    const unique = Array.from(
+      new Set(dataPosyandu.map((item) => item.posyandu.trim()).filter(Boolean))
+    );
+    return unique;
+  }, [dataPosyandu]);
+
+  const posyanduTampil = useMemo(() => {
+    if (filterPosyandu === "Semua") return dataPosyandu;
+    return dataPosyandu.filter((item) => item.posyandu === filterPosyandu);
+  }, [dataPosyandu, filterPosyandu]);
+
+  const totalBalita = useMemo(() => {
+    const sumFromPosyandu = posyanduTampil.reduce(
+      (acc, item) => acc + item.totalBalita,
+      0
+    );
+    if (filterPosyandu === "Semua" && sumFromPosyandu === 0 && totalBalitaApi !== null) {
+      return totalBalitaApi;
+    }
+    return sumFromPosyandu;
+  }, [posyanduTampil, filterPosyandu, totalBalitaApi]);
+
   const totalNormal = posyanduTampil.reduce(
     (acc, item) => acc + item.normal,
     0
@@ -126,13 +232,102 @@ export default function AdminDashboardPage() {
     (acc, item) => acc + item.stunting,
     0
   );
-  const totalPerluAtensi = posyanduTampil.reduce(
-    (acc, item) => acc + item.stunting + item.wasting + item.underweight,
+  const totalWasting = posyanduTampil.reduce(
+    (acc, item) => acc + item.wasting,
     0
   );
+  const totalUnderweight = posyanduTampil.reduce(
+    (acc, item) => acc + item.underweight,
+    0
+  );
+  const totalOverweight = posyanduTampil.reduce(
+    (acc, item) => acc + item.overweight,
+    0
+  );
+  const totalPerluAtensi = totalStunting + totalWasting + totalUnderweight;
 
   const prevalensiStunting =
     totalBalita > 0 ? ((totalStunting / totalBalita) * 100).toFixed(1) : "0.0";
+
+  const sebaranStatusGizi = useMemo(() => {
+    const isFiltered = filterPosyandu !== "Semua";
+    const counts: Record<StatusGizi, number> = {
+      normal:
+        !isFiltered && apiSebaran?.normal !== undefined
+          ? Number(apiSebaran.normal)
+          : totalNormal,
+      stunting:
+        !isFiltered && apiSebaran?.stunting !== undefined
+          ? Number(apiSebaran.stunting)
+          : totalStunting,
+      wasting:
+        !isFiltered && apiSebaran?.wasting !== undefined
+          ? Number(apiSebaran.wasting)
+          : totalWasting,
+      underweight:
+        !isFiltered && apiSebaran?.underweight !== undefined
+          ? Number(apiSebaran.underweight)
+          : totalUnderweight,
+      overweight:
+        !isFiltered && apiSebaran?.overweight !== undefined
+          ? Number(apiSebaran.overweight)
+          : totalOverweight,
+    };
+
+    const denom = totalBalita > 0 ? totalBalita : 1;
+
+    return [
+      {
+        status: "normal" as StatusGizi,
+        label: "Normal",
+        jumlah: counts.normal,
+        persen: Number(((counts.normal / denom) * 100).toFixed(1)),
+        barClass: "bg-[#00A896]",
+        badgeClass: "bg-[#00A896]/10 text-[#008f80]",
+      },
+      {
+        status: "stunting" as StatusGizi,
+        label: "Stunting",
+        jumlah: counts.stunting,
+        persen: Number(((counts.stunting / denom) * 100).toFixed(1)),
+        barClass: "bg-rose-500",
+        badgeClass: "bg-rose-50 text-rose-700",
+      },
+      {
+        status: "wasting" as StatusGizi,
+        label: "Wasting",
+        jumlah: counts.wasting,
+        persen: Number(((counts.wasting / denom) * 100).toFixed(1)),
+        barClass: "bg-amber-400",
+        badgeClass: "bg-amber-50 text-amber-700",
+      },
+      {
+        status: "underweight" as StatusGizi,
+        label: "Underweight",
+        jumlah: counts.underweight,
+        persen: Number(((counts.underweight / denom) * 100).toFixed(1)),
+        barClass: "bg-orange-400",
+        badgeClass: "bg-orange-50 text-orange-700",
+      },
+      {
+        status: "overweight" as StatusGizi,
+        label: "Overweight",
+        jumlah: counts.overweight,
+        persen: Number(((counts.overweight / denom) * 100).toFixed(1)),
+        barClass: "bg-teal-600",
+        badgeClass: "bg-teal-50 text-teal-700",
+      },
+    ];
+  }, [
+    filterPosyandu,
+    apiSebaran,
+    totalBalita,
+    totalNormal,
+    totalStunting,
+    totalWasting,
+    totalUnderweight,
+    totalOverweight,
+  ]);
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
@@ -187,10 +382,12 @@ export default function AdminDashboardPage() {
                 onChange={(e) => setFilterPosyandu(e.target.value)}
                 value={filterPosyandu}
               >
-                <option value="Semua">Semua Posyandu (3 Unit)</option>
-                {dataPosyandu.map((p) => (
-                  <option key={p.posyandu} value={p.posyandu}>
-                    {p.posyandu}
+                <option value="Semua">
+                  Semua Posyandu ({daftarUnitPosyandu.length} Unit)
+                </option>
+                {daftarUnitPosyandu.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
                   </option>
                 ))}
               </select>
@@ -338,7 +535,9 @@ export default function AdminDashboardPage() {
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                       <div
                         className={`h-full rounded-full ${item.barClass}`}
-                        style={{ width: `${Math.min(item.persen * 1.15, 100)}%` }}
+                        style={{
+                          width: `${Math.min(item.persen * 1.15, 100)}%`,
+                        }}
                       />
                     </div>
                   </div>

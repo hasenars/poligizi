@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\OrangTuaController;
 use App\Http\Controllers\Api\PenimbanganController;
 
 // Endpoint Publik (Tanpa Token)
+Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
 // Endpoint Terproteksi (Wajib Header Authorization: Bearer <token>)
