@@ -1,26 +1,26 @@
 [
   {
     "Model":"Random Forest",
-    "Accuracy":0.9835760006,
-    "F1-Score":0.9822519935,
-    "Training_Time_Sec":18.74
+    "Accuracy":0.9866004963,
+    "F1-Score":0.9865750546,
+    "Training_Time_Sec":9.99
   },
   {
     "Model":"Decision Tree",
-    "Accuracy":0.9739396497,
-    "F1-Score":0.9741252148,
-    "Training_Time_Sec":1.83
+    "Accuracy":0.9810090984,
+    "F1-Score":0.9809931841,
+    "Training_Time_Sec":0.28
   },
   {
     "Model":"K-Nearest Neighbors",
-    "Accuracy":0.9132728424,
-    "F1-Score":0.9091390939,
-    "Training_Time_Sec":0.74
+    "Accuracy":0.929693962,
+    "F1-Score":0.9239686528,
+    "Training_Time_Sec":0.49
   },
   {
     "Model":"Support Vector Machine",
-    "Accuracy":0.6022015896,
-    "F1-Score":0.6492872777,
-    "Training_Time_Sec":994.06
+    "Accuracy":0.5993052109,
+    "F1-Score":0.6284215111,
+    "Training_Time_Sec":769.6
   }
 ]

@@ -1,7 +1,7 @@
 import json
+from pathlib import Path
 import joblib
 import numpy as np
-from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -30,7 +30,7 @@ all_models = {
     "Support Vector Machine": joblib.load(MODEL_DIR / "model_svm.pkl"),
 }
 
-with open(MODEL_DIR / "metrics_summary.json", "r") as f:
+with open(MODEL_DIR / "metrics_summary.json", "r", encoding="utf-8") as f:
     metrics_summary = json.load(f)
 
 
@@ -44,29 +44,56 @@ class BalitaInput(BaseModel):
 def prepare_features(data: BalitaInput):
     # Urutan fitur HARUS SAMA dengan Cell 3 Colab: ['umur_bulan', 'bb', 'tb', 'jk_encoded']
     jk_encoded = 0 if data.jenis_kelamin.upper() == "L" else 1
-    X_raw = np.array([[data.umur_bulan, data.bb_kg, data.tb_cm, jk_encoded]], dtype=float)
+    X_raw = np.array(
+        [[data.umur_bulan, data.bb_kg, data.tb_cm, jk_encoded]], dtype=float
+    )
     X_scaled = scaler.transform(X_raw)
     return X_raw, X_scaled
 
 
 def hitung_zscore_permenkes(data: BalitaInput):
-    usia, bb, tb = data.umur_bulan, data.bb_kg, data.tb_cm
+    usia = float(data.umur_bulan)
+    bb = float(data.bb_kg)
+    tb = float(data.tb_cm)
     jk = data.jenis_kelamin.upper()
+
     if jk == "L":
-        tb_med = 50.0 + (usia * 0.92) - (0.003 * (usia ** 2))
-        tb_sd = 2.2 + (usia * 0.025)
-        bb_med = 3.3 + (usia * 0.29) - (0.0015 * (usia ** 2))
-        bb_sd = 0.5 + (usia * 0.045)
+        # Aproksimasi kurva TB/U (PB/U) dan BB/U usia 0-60 bulan (Laki-laki)
+        tb_med = 49.9 + (usia * 1.85) - (0.014 * (usia**2))
+        tb_sd = max(1.8, 1.9 + (usia * 0.022))
+
+        bb_med = 3.3 + (usia * 0.42) - (0.0028 * (usia**2))
+        bb_sd = max(0.45, 0.48 + (usia * 0.028))
+
+        # Aproksimasi kurva BB/TB berdasarkan panjang/tinggi badan (cm)
+        delta_tb = tb - 50.0
+        bbtb_med = max(
+            2.5, 3.3 + (delta_tb * 0.21) + (0.0012 * (delta_tb**2))
+        )
+        bbtb_sd = max(0.35, 0.42 + (delta_tb * 0.011))
     else:
-        tb_med = 49.1 + (usia * 0.90) - (0.003 * (usia ** 2))
-        tb_sd = 2.1 + (usia * 0.025)
-        bb_med = 3.2 + (usia * 0.27) - (0.0014 * (usia ** 2))
-        bb_sd = 0.45 + (usia * 0.045)
+        # Aproksimasi kurva TB/U (PB/U) dan BB/U usia 0-60 bulan (Perempuan)
+        tb_med = 49.1 + (usia * 1.82) - (0.014 * (usia**2))
+        tb_sd = max(1.75, 1.85 + (usia * 0.022))
+
+        bb_med = 3.2 + (usia * 0.39) - (0.0026 * (usia**2))
+        bb_sd = max(0.42, 0.45 + (usia * 0.027))
+
+        delta_tb = tb - 49.0
+        bbtb_med = max(
+            2.4, 3.2 + (delta_tb * 0.205) + (0.0012 * (delta_tb**2))
+        )
+        bbtb_sd = max(0.34, 0.40 + (delta_tb * 0.011))
 
     z_tbu = round((tb - tb_med) / tb_sd, 2)
     z_bbu = round((bb - bb_med) / bb_sd, 2)
-    rasio_bb_tb = round(bb / tb, 4)
-    return {"zscore_tbu": z_tbu, "zscore_bbu": z_bbu, "rasio_bb_tb": rasio_bb_tb}
+    z_bbtb = round((bb - bbtb_med) / bbtb_sd, 2)
+
+    return {
+        "zscore_tbu": z_tbu,
+        "zscore_bbu": z_bbu,
+        "zscore_bbtb": z_bbtb,
+    }
 
 
 @app.get("/health")
@@ -98,7 +125,7 @@ def predict_best(data: BalitaInput):
             "confidence_percent": confidence,
             "zscore_bbu": zscores["zscore_bbu"],
             "zscore_tbu": zscores["zscore_tbu"],
-            "zscore_bbtb": zscores["rasio_bb_tb"],
+            "zscore_bbtb": zscores["zscore_bbtb"],
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -112,7 +139,11 @@ def simulate_all_models(data: BalitaInput):
         predictions = []
 
         for name, model in all_models.items():
-            X_in = X_scaled if name in ["K-Nearest Neighbors", "Support Vector Machine"] else X_raw
+            X_in = (
+                X_scaled
+                if name in ["K-Nearest Neighbors", "Support Vector Machine"]
+                else X_raw
+            )
             pred_idx = model.predict(X_in)[0]
             label = str(le_target.inverse_transform([pred_idx])[0])
 
@@ -126,12 +157,14 @@ def simulate_all_models(data: BalitaInput):
                     for cls, p in zip(le_target.classes_, proba)
                 }
 
-            predictions.append({
-                "model": name,
-                "prediksi_status_gizi": label,
-                "confidence_percent": confidence,
-                "probabilities": probabilities,
-            })
+            predictions.append(
+                {
+                    "model": name,
+                    "prediksi_status_gizi": label,
+                    "confidence_percent": confidence,
+                    "probabilities": probabilities,
+                }
+            )
 
         return {
             "status": "success",

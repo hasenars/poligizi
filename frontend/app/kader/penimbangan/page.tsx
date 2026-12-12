@@ -12,14 +12,18 @@ import {
   RotateCcw,
   Ruler,
   Scale,
+  Search,
   ShieldCheck,
   Stethoscope,
   UserCheck,
+  X,
 } from "lucide-react";
 import { SidebarKader } from "@/components/SidebarKader";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
+
+type CaraPengukuran = "telentang" | "berdiri";
 
 interface BalitaApiItem {
   id_balita: number;
@@ -69,16 +73,24 @@ function hitungUsiaBulan(tanggalLahir: string, tanggalUkur: string): number {
   return Math.max(0, Math.min(60, bulan));
 }
 
+function saranCaraPengukuran(usiaBulan: number): CaraPengukuran {
+  return usiaBulan < 24 ? "telentang" : "berdiri";
+}
+
 function pisahkanRujukanKia(teks: string): {
   isiUtama: string;
   rujukanKia: string | null;
 } {
-  const match = teks.match(/\((Acuan:\s*Buku KIA[^)]+)\)/i);
+  const match = teks.match(/\(((?:Acuan:\s*)?Buku KIA[^)]+)\)/i);
   if (!match) {
     return { isiUtama: teks.trim(), rujukanKia: null };
   }
   const rujukanKia = match[1].trim();
-  const isiUtama = teks.replace(match[0], "").replace(/\s{2,}/g, " ").trim();
+  const isiUtama = teks
+    .replace(match[0], "")
+    .replace(/\s+([.,;:])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   return { isiUtama, rujukanKia };
 }
 
@@ -91,8 +103,12 @@ export default function KaderPenimbanganPage() {
   const [idKader, setIdKader] = useState<number>(1);
   const [petugas, setPetugas] = useState<string>("Siti Aminah");
 
+  const [kataKunciBalita, setKataKunciBalita] = useState<string>("");
   const [balitaId, setBalitaId] = useState<string>("");
   const [tanggalUkur, setTanggalUkur] = useState<string>("");
+  const [caraPengukuran, setCaraPengukuran] =
+    useState<CaraPengukuran>("telentang");
+  const [caraUkurManual, setCaraUkurManual] = useState<boolean>(false);
   const [beratBadan, setBeratBadan] = useState<string>("10.20");
   const [tinggiBadan, setTinggiBadan] = useState<string>("82.5");
   const [lila, setLila] = useState<string>("14.2");
@@ -203,18 +219,39 @@ export default function KaderPenimbanganPage() {
     };
   }, []);
 
+  const daftarBalitaTersaring = useMemo(() => {
+    const q = kataKunciBalita.trim().toLowerCase();
+    if (!q) return daftarBalita;
+    return daftarBalita.filter((b) => {
+      const nama = (b.nama_balita || "").toLowerCase();
+      const nik = (b.nik_balita || "").toLowerCase();
+      const ibu = (b.orang_tua?.nama_ibu || "").toLowerCase();
+      return nama.includes(q) || nik.includes(q) || ibu.includes(q);
+    });
+  }, [daftarBalita, kataKunciBalita]);
+
   const balitaTerpilih = useMemo(() => {
-    return (
-      daftarBalita.find((b) => String(b.id_balita) === balitaId) ??
-      daftarBalita[0] ??
-      null
-    );
-  }, [daftarBalita, balitaId]);
+    if (balitaId) {
+      const exact = daftarBalita.find((b) => String(b.id_balita) === balitaId);
+      if (exact) return exact;
+    }
+    return daftarBalitaTersaring[0] ?? daftarBalita[0] ?? null;
+  }, [daftarBalita, daftarBalitaTersaring, balitaId]);
 
   const usiaBulanTerhitung = useMemo(() => {
     if (!balitaTerpilih) return 0;
     return hitungUsiaBulan(balitaTerpilih.tanggal_lahir, tanggalUkur);
   }, [balitaTerpilih, tanggalUkur]);
+
+  const rekomendasiCaraUkur = useMemo(
+    () => saranCaraPengukuran(usiaBulanTerhitung),
+    [usiaBulanTerhitung]
+  );
+
+  useEffect(() => {
+    if (!balitaTerpilih || caraUkurManual) return;
+    setCaraPengukuran(rekomendasiCaraUkur);
+  }, [balitaTerpilih, rekomendasiCaraUkur, caraUkurManual]);
 
   const hasilEvaluasi = useMemo(() => {
     const bb = parseFloat(beratBadan) || 0;
@@ -265,7 +302,37 @@ export default function KaderPenimbanganPage() {
     };
   }, [beratBadan, tinggiBadan, lila, hasilApi]);
 
+  function handleCariBalitaChange(value: string) {
+    setKataKunciBalita(value);
+    const q = value.trim().toLowerCase();
+    if (!q) return;
+
+    const match = daftarBalita.find(
+      (b) =>
+        (b.nama_balita || "").toLowerCase().includes(q) ||
+        (b.nik_balita || "").toLowerCase().includes(q) ||
+        (b.orang_tua?.nama_ibu || "").toLowerCase().includes(q)
+    );
+    if (match) {
+      setBalitaId(String(match.id_balita));
+      setCaraUkurManual(false);
+    }
+  }
+
+  function handlePilihBalitaChange(nextId: string) {
+    setBalitaId(nextId);
+    setCaraUkurManual(false);
+  }
+
+  function handleCaraPengukuranChange(nextCara: CaraPengukuran) {
+    setCaraPengukuran(nextCara);
+    setCaraUkurManual(nextCara !== rekomendasiCaraUkur);
+  }
+
   function handleReset() {
+    setKataKunciBalita("");
+    setCaraUkurManual(false);
+    setCaraPengukuran(rekomendasiCaraUkur);
     setBeratBadan("");
     setTinggiBadan("");
     setLila("");
@@ -326,7 +393,6 @@ export default function KaderPenimbanganPage() {
         setIdKader(activeKaderId);
       }
 
-      const caraPengukuran = usiaBulanTerhitung < 24 ? "telentang" : "berdiri";
       const catatanGabungan = [
         catatanKlinis?.trim(),
         edukasiPMT ? "[Edukasi & PMT dicatat]" : null,
@@ -384,15 +450,17 @@ export default function KaderPenimbanganPage() {
       });
 
       setPesanTersimpan(
-        `Penimbangan ${balitaTerpilih.nama_balita} (${bbVal} kg · ${tbVal} cm) berhasil diproses dan disimpan ke PostgreSQL. Status ML: ${String(statusMl).toUpperCase()}.`
+        `Penimbangan ${balitaTerpilih.nama_balita} (${bbVal} kg · ${tbVal} cm · ${caraPengukuran}) berhasil diproses dan disimpan ke PostgreSQL. Status ML: ${String(statusMl).toUpperCase()}.`
       );
 
-      setTimeout(() => {
-        resultSectionRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }, 80);
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          resultSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        }, 120);
+      });
     } catch (err) {
       setPesanError(
         err instanceof Error
@@ -404,13 +472,17 @@ export default function KaderPenimbanganPage() {
     }
   }
 
+  const statusNormalized = (hasilApi?.status_gizi_ml || "normal").toLowerCase();
+  const isNonNormalResult =
+    statusNormalized !== "normal" ||
+    ((parseFloat(lila) || 0) > 0 && (parseFloat(lila) || 0) < 12.5);
+
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
       <SidebarKader />
 
       <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10">
         <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
-          {/* Top Bar Breadcrumb & Info Kader */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
               <Link
@@ -443,7 +515,6 @@ export default function KaderPenimbanganPage() {
             </div>
           </div>
 
-          {/* Header Halaman */}
           <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -456,7 +527,7 @@ export default function KaderPenimbanganPage() {
                 </span>
               </div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                Form Entry Pengukuran & Deteksi Gizi
+                Form Entry Pengukuran &amp; Deteksi Gizi
               </h1>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                 Catat hasil pengukuran balita untuk deteksi status gizi otomatis,
@@ -471,7 +542,6 @@ export default function KaderPenimbanganPage() {
             </div>
           </div>
 
-          {/* Pesan Error API */}
           {(errorBalita || pesanError) && (
             <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-xs font-semibold text-rose-800 sm:px-5 sm:text-sm">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
@@ -479,7 +549,6 @@ export default function KaderPenimbanganPage() {
             </div>
           )}
 
-          {/* Notifikasi Tersimpan */}
           {pesanTersimpan && (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-xs font-semibold text-emerald-800 sm:px-5 sm:text-sm">
               <div className="flex items-center gap-2.5">
@@ -496,95 +565,169 @@ export default function KaderPenimbanganPage() {
             </div>
           )}
 
-          {/* Panel Hasil ML & Rekomendasi Setelah Simpan */}
           {hasilApi && (
             <section
               ref={resultSectionRef}
-              className="scroll-mt-6 rounded-2xl border border-teal-200 bg-white p-5 shadow-2xs sm:p-6"
+              className={`scroll-mt-6 rounded-2xl border bg-white p-5 shadow-2xs sm:p-6 ${
+                isNonNormalResult ? "border-amber-200" : "border-teal-200"
+              }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Stethoscope className="h-5 w-5 text-[#008f80]" />
-                  <h2 className="text-base font-bold text-slate-900">
-                    {hasilApi.kader_medis?.judul ||
-                      "Hasil Klasifikasi & Rekomendasi Tindak Lanjut"}
-                  </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                      isNonNormalResult
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-teal-50 text-[#008f80]"
+                    }`}
+                  >
+                    <Stethoscope className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                      {hasilApi.kader_medis?.judul ||
+                        "Hasil Klasifikasi & Rekomendasi Tindak Lanjut"}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Ringkasan hasil deteksi &amp; saran penanganan klinis
+                    </p>
+                  </div>
                 </div>
-                <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-bold uppercase text-[#008f80]">
-                  {hasilApi.status_gizi_ml || "normal"}
-                  {hasilApi.confidence_percent != null
-                    ? ` (${hasilApi.confidence_percent}%)`
-                    : ""}
-                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
+                      isNonNormalResult
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-[#00A896]/10 text-[#008f80]"
+                    }`}
+                  >
+                    {hasilApi.status_gizi_ml || "normal"}
+                    {hasilApi.confidence_percent != null
+                      ? ` · ${hasilApi.confidence_percent}%`
+                      : ""}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Status ML
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold uppercase text-slate-800">
+                    {hasilApi.status_gizi_ml || "normal"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Z-Score BB/U
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-800">
+                    {hasilApi.zscore_bbu != null ? hasilApi.zscore_bbu : "-"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Z-Score TB/U
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-800">
+                    {hasilApi.zscore_tbu != null ? hasilApi.zscore_tbu : "-"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Z-Score BB/TB
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-slate-800">
+                    {hasilApi.zscore_bbtb != null ? hasilApi.zscore_bbtb : "-"}
+                  </p>
+                </div>
               </div>
 
               {hasilApi.kader_medis?.ringkasan_status && (
-                <p className="mt-3 text-xs font-medium text-slate-600 sm:text-sm">
+                <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-xs font-medium text-slate-700 sm:text-sm">
                   {hasilApi.kader_medis.ringkasan_status}
-                </p>
+                </div>
               )}
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
-                    Pemantauan & Skrining Rutin
-                  </p>
-                  <ul className="mt-2.5 space-y-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                    {(hasilApi.kader_medis?.pemantauan_rutin || []).map(
-                      (poin, idx) => {
-                        const { isiUtama, rujukanKia } =
-                          pisahkanRujukanKia(poin);
-                        return (
-                          <li
-                            key={idx}
-                            className="rounded-lg border border-slate-200/70 bg-white p-3"
-                          >
-                            <p>{isiUtama}</p>
-                            {rujukanKia && (
-                              <span className="mt-2 inline-block rounded-md bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#008f80]">
-                                {rujukanKia}
-                              </span>
-                            )}
-                          </li>
-                        );
-                      }
+                <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                      Pemantauan &amp; Skrining Rutin
+                    </p>
+                    <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                      {(hasilApi.kader_medis?.pemantauan_rutin || []).length}{" "}
+                      Poin
+                    </span>
+                  </div>
+                  <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    {(hasilApi.kader_medis?.pemantauan_rutin || []).length ===
+                    0 ? (
+                      <div className="rounded-lg border border-slate-200/70 bg-white p-3 text-slate-500">
+                        Belum ada rincian pemantauan tambahan.
+                      </div>
+                    ) : (
+                      (hasilApi.kader_medis?.pemantauan_rutin || []).map(
+                        (poin, idx) => {
+                          const { isiUtama, rujukanKia } =
+                            pisahkanRujukanKia(poin);
+                          return (
+                            <div
+                              key={idx}
+                              className="rounded-lg border border-slate-200/80 bg-white p-3.5 shadow-2xs"
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#00A896]/10 text-[11px] font-bold text-[#008f80]">
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-slate-700">{isiUtama}</p>
+                                  {rujukanKia && (
+                                    <span className="mt-2 inline-block rounded-md border border-sky-200/80 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                                      {rujukanKia}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+                      )
                     )}
-                  </ul>
+                  </div>
                 </div>
 
-                <div className="flex flex-col justify-between rounded-xl bg-amber-50/60 p-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
-                      Tindak Lanjut & Rujukan
-                    </p>
-                    {(() => {
-                      const rawTindakLanjut =
-                        hasilApi.kader_medis
-                          ?.alur_tindak_lanjut_dan_rujukan || "-";
-                      const { isiUtama, rujukanKia } =
-                        pisahkanRujukanKia(rawTindakLanjut);
-                      return (
-                        <>
-                          <p className="mt-2 text-xs leading-relaxed text-slate-700 sm:text-sm">
-                            {isiUtama}
-                          </p>
-                          {rujukanKia && (
-                            <span className="mt-3 inline-block rounded-md bg-amber-100/90 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                              {rujukanKia}
-                            </span>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
+                <div className="rounded-xl border border-amber-200/70 bg-amber-50/40 p-4">
+                  <p className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                    Tindak Lanjut &amp; Rujukan
+                  </p>
+                  {(() => {
+                    const rawTindakLanjut =
+                      hasilApi.kader_medis?.alur_tindak_lanjut_dan_rujukan ||
+                      "-";
+                    const { isiUtama, rujukanKia } =
+                      pisahkanRujukanKia(rawTindakLanjut);
+                    return (
+                      <div className="mt-3 rounded-lg border border-amber-200/70 bg-white p-3.5 shadow-2xs">
+                        <p className="text-xs leading-relaxed text-slate-700 sm:text-sm">
+                          {isiUtama}
+                        </p>
+                        {rujukanKia && (
+                          <span className="mt-2.5 inline-block rounded-md border border-amber-300/80 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                            {rujukanKia}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </section>
           )}
 
-          {/* Form Utama */}
           <form className="space-y-6" onSubmit={handleSimpan}>
-            {/* Bagian 1: Identifikasi Balita & Tanggal */}
             <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2.5">
@@ -592,7 +735,7 @@ export default function KaderPenimbanganPage() {
                     1
                   </span>
                   <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                    Identifikasi Balita & Tanggal Pemeriksaan
+                    Identifikasi Balita &amp; Tanggal Pemeriksaan
                   </h2>
                 </div>
                 <span className="text-xs font-semibold text-[#008f80]">
@@ -601,26 +744,57 @@ export default function KaderPenimbanganPage() {
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-12">
-                <div className="md:col-span-6">
-                  <label
-                    className="block text-xs font-semibold text-slate-700"
-                    htmlFor="pilih-balita"
-                  >
-                    Pilih Balita (Nama / NIK)
-                  </label>
+                <div className="md:col-span-6 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className="block text-xs font-semibold text-slate-700"
+                      htmlFor="cari-balita"
+                    >
+                      Cari &amp; Pilih Balita (Nama / NIK / Nama Ibu)
+                    </label>
+                    <span className="text-[11px] font-medium text-slate-400">
+                      {daftarBalitaTersaring.length} balita cocok
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-9 pl-9 text-xs font-medium text-slate-800 focus:border-[#00A896] focus:outline-none sm:text-sm"
+                      id="cari-balita"
+                      onChange={(e) => handleCariBalitaChange(e.target.value)}
+                      placeholder="Ketik nama balita, NIK, atau nama ibu..."
+                      type="text"
+                      value={kataKunciBalita}
+                    />
+                    {kataKunciBalita && (
+                      <button
+                        aria-label="Hapus pencarian balita"
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                        onClick={() => setKataKunciBalita("")}
+                        type="button"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
                   <select
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-[#00A896] focus:bg-white focus:outline-none"
-                    disabled={loadingBalita || daftarBalita.length === 0}
+                    aria-label="Pilih Balita"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-[#00A896] focus:bg-white focus:outline-none"
+                    disabled={loadingBalita || daftarBalitaTersaring.length === 0}
                     id="pilih-balita"
-                    onChange={(e) => setBalitaId(e.target.value)}
-                    value={balitaId}
+                    onChange={(e) => handlePilihBalitaChange(e.target.value)}
+                    value={balitaTerpilih ? String(balitaTerpilih.id_balita) : ""}
                   >
                     {loadingBalita ? (
                       <option value="">Memuat data balita...</option>
-                    ) : daftarBalita.length === 0 ? (
-                      <option value="">Belum ada data balita di database</option>
+                    ) : daftarBalitaTersaring.length === 0 ? (
+                      <option value="">
+                        Tidak ada balita yang cocok dengan pencarian
+                      </option>
                     ) : (
-                      daftarBalita.map((b) => (
+                      daftarBalitaTersaring.map((b) => (
                         <option key={b.id_balita} value={String(b.id_balita)}>
                           {b.nama_balita} (NIK: {b.nik_balita})
                         </option>
@@ -664,7 +838,6 @@ export default function KaderPenimbanganPage() {
                 </div>
               </div>
 
-              {/* Kartu Info Balita Terpilih */}
               {balitaTerpilih && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#00A896]/20 bg-[#00A896]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3 sm:items-center">
@@ -698,25 +871,58 @@ export default function KaderPenimbanganPage() {
               )}
             </section>
 
-            {/* Bagian 2: Parameter Antropometri & Klinis */}
             <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+              <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#00A896]/15 text-xs font-bold text-[#008f80]">
                     2
                   </span>
                   <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                    Parameter Antropometri & Klinis
+                    Parameter Antropometri &amp; Klinis
                   </h2>
                 </div>
-                <span className="text-xs text-slate-400">
-                  Posisi ukur otomatis:{" "}
-                  {usiaBulanTerhitung < 24 ? "Telentang" : "Berdiri"}
-                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className="text-xs font-medium text-slate-500"
+                    htmlFor="cara-pengukuran"
+                  >
+                    Cara Pengukuran:
+                  </label>
+                  <select
+                    aria-label="Cara Pengukuran"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#00A896] focus:bg-white focus:outline-none"
+                    id="cara-pengukuran"
+                    onChange={(e) =>
+                      handleCaraPengukuranChange(
+                        e.target.value as CaraPengukuran
+                      )
+                    }
+                    value={caraPengukuran}
+                  >
+                    <option value="telentang">Telentang (PB &lt; 24 bln)</option>
+                    <option value="berdiri">Berdiri (TB ≥ 24 bln)</option>
+                  </select>
+                  {caraUkurManual ? (
+                    <button
+                      className="rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                      onClick={() => {
+                        setCaraUkurManual(false);
+                        setCaraPengukuran(rekomendasiCaraUkur);
+                      }}
+                      type="button"
+                    >
+                      Ikuti Usia ({rekomendasiCaraUkur})
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-slate-400">
+                      Otomatis ({rekomendasiCaraUkur})
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {/* Berat Badan */}
                 <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <label
@@ -751,7 +957,6 @@ export default function KaderPenimbanganPage() {
                   </p>
                 </div>
 
-                {/* Tinggi / Panjang Badan */}
                 <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <label
@@ -786,7 +991,6 @@ export default function KaderPenimbanganPage() {
                   </p>
                 </div>
 
-                {/* LiLA */}
                 <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <label
@@ -821,7 +1025,6 @@ export default function KaderPenimbanganPage() {
                   </p>
                 </div>
 
-                {/* Lingkar Kepala */}
                 <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <label
@@ -856,14 +1059,13 @@ export default function KaderPenimbanganPage() {
                 </div>
               </div>
 
-              {/* Catatan & PMT */}
               <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div className="lg:col-span-7">
                   <label
                     className="block text-xs font-semibold text-slate-700"
                     htmlFor="catatan-klinis"
                   >
-                    Catatan Pemeriksaan & Edukasi Orang Tua
+                    Catatan Pemeriksaan &amp; Edukasi Orang Tua
                   </label>
                   <textarea
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-sm text-slate-800 focus:border-[#00A896] focus:bg-white focus:outline-none"
@@ -899,7 +1101,7 @@ export default function KaderPenimbanganPage() {
                       onChange={(e) => setEdukasiPMT(e.target.checked)}
                       type="checkbox"
                     />
-                    <span>Pemberian PMT & edukasi MPASI dicatat</span>
+                    <span>Pemberian PMT &amp; edukasi MPASI dicatat</span>
                   </label>
                 </div>
               </div>
@@ -914,7 +1116,6 @@ export default function KaderPenimbanganPage() {
                 </div>
               )}
 
-              {/* Tombol Aksi Form */}
               <div className="mt-6 flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-end">
                 <button
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
