@@ -14,6 +14,74 @@ use Illuminate\Support\Facades\Http;
 
 class AdminController extends Controller
 {
+    private function getMasterPosyanduUnits(): array
+    {
+        $defaults = [
+            'Posyandu Mawar RW 02',
+            'Posyandu Melati RW 01',
+            'Posyandu Anggrek RW 03',
+            'Posyandu Kenanga RW 04',
+        ];
+
+        $path = storage_path('app/master_posyandu.json');
+        $custom = [];
+
+        if (is_file($path)) {
+            $decoded = json_decode((string) file_get_contents($path), true);
+            if (is_array($decoded)) {
+                $custom = array_values(array_filter(array_map(
+                    fn ($item) => trim((string) $item),
+                    $decoded
+                )));
+            }
+        }
+
+        return array_values(array_unique(array_merge($defaults, $custom)));
+    }
+
+    public function listPosyandu()
+    {
+        $units = $this->getMasterPosyanduUnits();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $units,
+        ]);
+    }
+
+    public function storePosyandu(Request $request)
+    {
+        $validated = $request->validate([
+            'nama_posyandu' => 'required|string|max:120',
+        ]);
+
+        $nama = trim($validated['nama_posyandu']);
+        $path = storage_path('app/master_posyandu.json');
+
+        if (!is_dir(dirname($path))) {
+            mkdir(dirname($path), 0755, true);
+        }
+
+        $current = [];
+        if (is_file($path)) {
+            $decoded = json_decode((string) file_get_contents($path), true);
+            if (is_array($decoded)) {
+                $current = $decoded;
+            }
+        }
+
+        if (!in_array($nama, $current, true)) {
+            $current[] = $nama;
+            file_put_contents($path, json_encode(array_values($current), JSON_PRETTY_PRINT));
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Unit \"{$nama}\" berhasil ditambahkan.",
+            'data' => $this->getMasterPosyanduUnits(),
+        ], 201);
+    }
+
     public function dashboard()
     {
         $sebaranStatus = HasilKlasifikasi::select('status_gizi_ml', DB::raw('count(*) as total'))
@@ -26,6 +94,59 @@ class AdminController extends Controller
             ->limit(10)
             ->get();
 
+        $balitaList = Balita::with([
+            'penimbangan' => fn ($q) => $q->orderBy('tanggal_pengukuran', 'desc')->orderBy('id_penimbangan', 'desc'),
+            'penimbangan.hasilKlasifikasi',
+        ])->get();
+
+        $rekapGrouped = [];
+
+        foreach ($this->getMasterPosyanduUnits() as $masterUnit) {
+            $rekapGrouped[$masterUnit] = [
+                'posyandu' => $masterUnit,
+                'total_balita' => 0,
+                'normal' => 0,
+                'stunting' => 0,
+                'wasting' => 0,
+                'underweight' => 0,
+                'overweight' => 0,
+            ];
+        }
+
+        foreach ($balitaList as $balita) {
+            $unit = trim((string) ($balita->posyandu_unit ?: 'Belum Terdaftar'));
+
+            if (!isset($rekapGrouped[$unit])) {
+                $rekapGrouped[$unit] = [
+                    'posyandu' => $unit,
+                    'total_balita' => 0,
+                    'normal' => 0,
+                    'stunting' => 0,
+                    'wasting' => 0,
+                    'underweight' => 0,
+                    'overweight' => 0,
+                ];
+            }
+
+            $rekapGrouped[$unit]['total_balita'] += 1;
+
+            $latestPenimbangan = $balita->penimbangan->first();
+            $klasifikasi = $latestPenimbangan?->hasilKlasifikasi;
+            $rawStatus = strtolower(trim((string) ($klasifikasi?->status_gizi_ml ?? 'normal')));
+
+            if (str_contains($rawStatus, 'stunt')) {
+                $rekapGrouped[$unit]['stunting'] += 1;
+            } elseif (str_contains($rawStatus, 'wast')) {
+                $rekapGrouped[$unit]['wasting'] += 1;
+            } elseif (str_contains($rawStatus, 'under')) {
+                $rekapGrouped[$unit]['underweight'] += 1;
+            } elseif (str_contains($rawStatus, 'over')) {
+                $rekapGrouped[$unit]['overweight'] += 1;
+            } else {
+                $rekapGrouped[$unit]['normal'] += 1;
+            }
+        }
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -34,6 +155,7 @@ class AdminController extends Controller
                 'total_kader' => Kader::count(),
                 'total_penimbangan' => Penimbangan::count(),
                 'sebaran_status_gizi' => $sebaranStatus,
+                'rekap_posyandu' => array_values($rekapGrouped),
                 'balita_berisiko_terbaru' => $balitaBerisiko,
             ],
         ]);

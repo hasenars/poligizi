@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -10,14 +10,23 @@ import {
   Bell,
   Building2,
   CheckCircle2,
+  Plus,
   ShieldCheck,
   Sliders,
+  X,
 } from "lucide-react";
 import { SidebarAdmin } from "@/components/SidebarAdmin";
 import type { StatusGizi } from "@/types";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
+
+const DEFAULT_POSYANDU = [
+  "Posyandu Mawar RW 02",
+  "Posyandu Melati RW 01",
+  "Posyandu Anggrek RW 03",
+  "Posyandu Kenanga RW 04",
+];
 
 interface RekapPosyandu {
   posyandu: string;
@@ -28,36 +37,6 @@ interface RekapPosyandu {
   underweight: number;
   overweight: number;
 }
-
-const fallbackDataPosyandu: RekapPosyandu[] = [
-  {
-    posyandu: "Posyandu Mawar 04",
-    totalBalita: 96,
-    normal: 83,
-    stunting: 5,
-    wasting: 3,
-    underweight: 3,
-    overweight: 2,
-  },
-  {
-    posyandu: "Posyandu Melati 02",
-    totalBalita: 78,
-    normal: 67,
-    stunting: 4,
-    wasting: 3,
-    underweight: 2,
-    overweight: 2,
-  },
-  {
-    posyandu: "Posyandu Anggrek 01",
-    totalBalita: 74,
-    normal: 64,
-    stunting: 3,
-    wasting: 3,
-    underweight: 3,
-    overweight: 1,
-  },
-];
 
 function normalizeStatusKey(raw?: string): StatusGizi | null {
   if (!raw) return null;
@@ -74,139 +53,233 @@ function getAuthToken(): string {
   if (typeof window === "undefined") return "";
   return (
     localStorage.getItem("poligizi_admin_token") ||
-    localStorage.getItem("poligizi_kader_token") ||
     localStorage.getItem("poligizi_auth_token") ||
+    localStorage.getItem("poligizi_kader_token") ||
     ""
   );
 }
 
 export default function AdminDashboardPage() {
   const [filterPosyandu, setFilterPosyandu] = useState<string>("Semua");
-  const [dataPosyandu, setDataPosyandu] =
-    useState<RekapPosyandu[]>(fallbackDataPosyandu);
+  const [masterPosyandu, setMasterPosyandu] =
+    useState<string[]>(DEFAULT_POSYANDU);
+  const [showFormTambah, setShowFormTambah] = useState<boolean>(false);
+  const [namaPosyanduBaru, setNamaPosyanduBaru] = useState<string>("");
+  const [savingPosyandu, setSavingPosyandu] = useState<boolean>(false);
+  const [pesanPosyandu, setPesanPosyandu] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const [dataPosyandu, setDataPosyandu] = useState<RekapPosyandu[]>([]);
   const [apiSebaran, setApiSebaran] = useState<Record<string, number> | null>(
     null
   );
   const [totalBalitaApi, setTotalBalitaApi] = useState<number | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    let active = true;
+  const loadAdminDashboard = useCallback(async () => {
+    setLoading(true);
+    const token = getAuthToken();
+    const headers: HeadersInit = {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
 
-    async function loadAdminDashboard() {
-      const token = getAuthToken();
-      const headers: HeadersInit = {
-        Accept: "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
+    try {
+      const [dashRes, balitaRes, posyanduRes] = await Promise.allSettled([
+        fetch(`${API_BASE_URL}/admin/dashboard`, { headers }),
+        fetch(`${API_BASE_URL}/balita`, { headers }),
+        fetch(`${API_BASE_URL}/admin/posyandu`, { headers }),
+      ]);
 
-      try {
-        const [dashRes, balitaRes] = await Promise.allSettled([
-          fetch(`${API_BASE_URL}/admin/dashboard`, { headers }),
-          fetch(`${API_BASE_URL}/balita`, { headers }),
-        ]);
+      let unitsList = [...DEFAULT_POSYANDU];
+      if (posyanduRes.status === "fulfilled" && posyanduRes.value.ok) {
+        const pJson = await posyanduRes.value.json();
+        if (Array.isArray(pJson?.data)) {
+          unitsList = Array.from(
+            new Set([
+              ...DEFAULT_POSYANDU,
+              ...pJson.data
+                .map((u: unknown) => String(u).trim())
+                .filter(Boolean),
+            ])
+          );
+        }
+      }
 
-        if (!active) return;
+      const rekapMap = new Map<string, RekapPosyandu>();
+      for (const unit of unitsList) {
+        rekapMap.set(unit, {
+          posyandu: unit,
+          totalBalita: 0,
+          normal: 0,
+          stunting: 0,
+          wasting: 0,
+          underweight: 0,
+          overweight: 0,
+        });
+      }
 
-        let rekapMap = new Map<string, RekapPosyandu>();
+      if (balitaRes.status === "fulfilled" && balitaRes.value.ok) {
+        const balitaJson = await balitaRes.value.json();
+        const listBalita = Array.isArray(balitaJson?.data)
+          ? balitaJson.data
+          : Array.isArray(balitaJson)
+          ? balitaJson
+          : [];
 
-        if (balitaRes.status === "fulfilled" && balitaRes.value.ok) {
-          const balitaJson = await balitaRes.value.json();
-          const listBalita = Array.isArray(balitaJson?.data)
-            ? balitaJson.data
-            : Array.isArray(balitaJson)
-            ? balitaJson
+        for (const item of listBalita) {
+          const unitName = String(
+            item?.posyandu_unit || item?.posyandu || "Belum Terdaftar"
+          ).trim();
+
+          if (!rekapMap.has(unitName)) {
+            rekapMap.set(unitName, {
+              posyandu: unitName,
+              totalBalita: 0,
+              normal: 0,
+              stunting: 0,
+              wasting: 0,
+              underweight: 0,
+              overweight: 0,
+            });
+          }
+
+          const row = rekapMap.get(unitName)!;
+          row.totalBalita += 1;
+
+          const riwayat = Array.isArray(item?.penimbangan)
+            ? item.penimbangan
             : [];
-
-          for (const item of listBalita) {
-            const unitName = String(
-              item?.posyandu_unit || item?.posyandu || ""
-            ).trim();
-            if (!unitName) continue;
-
-            if (!rekapMap.has(unitName)) {
-              rekapMap.set(unitName, {
-                posyandu: unitName,
-                totalBalita: 0,
-                normal: 0,
-                stunting: 0,
-                wasting: 0,
-                underweight: 0,
-                overweight: 0,
-              });
-            }
-
-            const row = rekapMap.get(unitName)!;
-            row.totalBalita += 1;
-
-            const latestPenimbangan = Array.isArray(item?.penimbangan)
-              ? item.penimbangan[item.penimbangan.length - 1]
+          const latestPenimbangan =
+            riwayat.length > 0
+              ? riwayat[riwayat.length - 1]
               : item?.penimbangan_terbaru || null;
 
-            const rawStatus =
-              latestPenimbangan?.hasil_klasifikasi?.status_gizi_ml ||
-              item?.status_gizi_ml ||
-              item?.status_gizi ||
-              "normal";
+          const klasifikasi = Array.isArray(
+            latestPenimbangan?.hasil_klasifikasi
+          )
+            ? latestPenimbangan.hasil_klasifikasi[0]
+            : latestPenimbangan?.hasil_klasifikasi || null;
 
-            const st = normalizeStatusKey(String(rawStatus));
-            if (st === "normal") row.normal += 1;
-            else if (st === "stunting") row.stunting += 1;
-            else if (st === "wasting") row.wasting += 1;
-            else if (st === "underweight") row.underweight += 1;
-            else if (st === "overweight") row.overweight += 1;
-          }
+          const rawStatus =
+            klasifikasi?.status_gizi_ml ||
+            item?.status_gizi_ml ||
+            item?.status_gizi ||
+            "normal";
+
+          const st = normalizeStatusKey(String(rawStatus));
+          if (st === "normal") row.normal += 1;
+          else if (st === "stunting") row.stunting += 1;
+          else if (st === "wasting") row.wasting += 1;
+          else if (st === "underweight") row.underweight += 1;
+          else if (st === "overweight") row.overweight += 1;
         }
-
-        if (dashRes.status === "fulfilled" && dashRes.value.ok) {
-          const dashJson = await dashRes.value.json();
-          const d = dashJson?.data || {};
-
-          if (typeof d.total_balita === "number") {
-            setTotalBalitaApi(d.total_balita);
-          }
-
-          if (d.sebaran_status_gizi && typeof d.sebaran_status_gizi === "object") {
-            setApiSebaran(d.sebaran_status_gizi);
-          }
-
-          if (Array.isArray(d.rekap_posyandu) && d.rekap_posyandu.length > 0) {
-            rekapMap = new Map<string, RekapPosyandu>();
-            for (const r of d.rekap_posyandu) {
-              const name = String(r.posyandu || r.posyandu_unit || "").trim();
-              if (!name) continue;
-              rekapMap.set(name, {
-                posyandu: name,
-                totalBalita: Number(r.total_balita ?? r.totalBalita ?? 0),
-                normal: Number(r.normal ?? 0),
-                stunting: Number(r.stunting ?? 0),
-                wasting: Number(r.wasting ?? 0),
-                underweight: Number(r.underweight ?? 0),
-                overweight: Number(r.overweight ?? 0),
-              });
-            }
-          }
-        }
-
-        if (rekapMap.size > 0) {
-          setDataPosyandu(Array.from(rekapMap.values()));
-        }
-      } catch {
-        // Tetap gunakan data fallback bila jaringan/API belum aktif
       }
-    }
 
-    loadAdminDashboard();
-    return () => {
-      active = false;
-    };
+      if (dashRes.status === "fulfilled" && dashRes.value.ok) {
+        const dashJson = await dashRes.value.json();
+        const d = dashJson?.data || {};
+
+        if (typeof d.total_balita === "number") {
+          setTotalBalitaApi(d.total_balita);
+        }
+
+        if (d.sebaran_status_gizi && typeof d.sebaran_status_gizi === "object") {
+          setApiSebaran(d.sebaran_status_gizi);
+        }
+
+        if (Array.isArray(d.rekap_posyandu) && d.rekap_posyandu.length > 0) {
+          for (const r of d.rekap_posyandu) {
+            const name = String(r.posyandu || r.posyandu_unit || "").trim();
+            if (!name) continue;
+            if (!unitsList.includes(name)) {
+              unitsList.push(name);
+            }
+            rekapMap.set(name, {
+              posyandu: name,
+              totalBalita: Number(r.total_balita ?? r.totalBalita ?? 0),
+              normal: Number(r.normal ?? 0),
+              stunting: Number(r.stunting ?? 0),
+              wasting: Number(r.wasting ?? 0),
+              underweight: Number(r.underweight ?? 0),
+              overweight: Number(r.overweight ?? 0),
+            });
+          }
+        }
+      }
+
+      setMasterPosyandu(Array.from(new Set(unitsList)));
+      setDataPosyandu(Array.from(rekapMap.values()));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    loadAdminDashboard();
+  }, [loadAdminDashboard]);
+
+  async function handleTambahPosyandu(e: React.FormEvent) {
+    e.preventDefault();
+    setPesanPosyandu(null);
+
+    const bersih = namaPosyanduBaru.trim();
+    if (!bersih) {
+      setPesanPosyandu({
+        type: "error",
+        text: "Nama unit posyandu wajib diisi.",
+      });
+      return;
+    }
+
+    setSavingPosyandu(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE_URL}/admin/posyandu`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ nama_posyandu: bersih }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal menambah unit posyandu.");
+      }
+
+      setNamaPosyanduBaru("");
+      setShowFormTambah(false);
+      setPesanPosyandu({
+        type: "success",
+        text: `Unit "${bersih}" berhasil ditambahkan dan tersedia untuk Kader.`,
+      });
+      await loadAdminDashboard();
+    } catch (err) {
+      setPesanPosyandu({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan saat menyimpan unit posyandu.",
+      });
+    } finally {
+      setSavingPosyandu(false);
+    }
+  }
+
   const daftarUnitPosyandu = useMemo(() => {
-    const unique = Array.from(
-      new Set(dataPosyandu.map((item) => item.posyandu.trim()).filter(Boolean))
+    return Array.from(
+      new Set([
+        ...masterPosyandu,
+        ...dataPosyandu.map((item) => item.posyandu.trim()).filter(Boolean),
+      ])
     );
-    return unique;
-  }, [dataPosyandu]);
+  }, [masterPosyandu, dataPosyandu]);
 
   const posyanduTampil = useMemo(() => {
     if (filterPosyandu === "Semua") return dataPosyandu;
@@ -218,7 +291,11 @@ export default function AdminDashboardPage() {
       (acc, item) => acc + item.totalBalita,
       0
     );
-    if (filterPosyandu === "Semua" && sumFromPosyandu === 0 && totalBalitaApi !== null) {
+    if (
+      filterPosyandu === "Semua" &&
+      sumFromPosyandu === 0 &&
+      totalBalitaApi !== null
+    ) {
       return totalBalitaApi;
     }
     return sumFromPosyandu;
@@ -274,14 +351,23 @@ export default function AdminDashboardPage() {
           : totalOverweight,
     };
 
-    const denom = totalBalita > 0 ? totalBalita : 1;
+    const totalSebaran =
+      counts.normal +
+      counts.stunting +
+      counts.wasting +
+      counts.underweight +
+      counts.overweight;
+    const denom = totalSebaran > 0 ? totalSebaran : 1;
 
     return [
       {
         status: "normal" as StatusGizi,
         label: "Normal",
         jumlah: counts.normal,
-        persen: Number(((counts.normal / denom) * 100).toFixed(1)),
+        persen:
+          totalSebaran > 0
+            ? Number(((counts.normal / denom) * 100).toFixed(1))
+            : 0,
         barClass: "bg-[#00A896]",
         badgeClass: "bg-[#00A896]/10 text-[#008f80]",
       },
@@ -289,7 +375,10 @@ export default function AdminDashboardPage() {
         status: "stunting" as StatusGizi,
         label: "Stunting",
         jumlah: counts.stunting,
-        persen: Number(((counts.stunting / denom) * 100).toFixed(1)),
+        persen:
+          totalSebaran > 0
+            ? Number(((counts.stunting / denom) * 100).toFixed(1))
+            : 0,
         barClass: "bg-rose-500",
         badgeClass: "bg-rose-50 text-rose-700",
       },
@@ -297,7 +386,10 @@ export default function AdminDashboardPage() {
         status: "wasting" as StatusGizi,
         label: "Wasting",
         jumlah: counts.wasting,
-        persen: Number(((counts.wasting / denom) * 100).toFixed(1)),
+        persen:
+          totalSebaran > 0
+            ? Number(((counts.wasting / denom) * 100).toFixed(1))
+            : 0,
         barClass: "bg-amber-400",
         badgeClass: "bg-amber-50 text-amber-700",
       },
@@ -305,7 +397,10 @@ export default function AdminDashboardPage() {
         status: "underweight" as StatusGizi,
         label: "Underweight",
         jumlah: counts.underweight,
-        persen: Number(((counts.underweight / denom) * 100).toFixed(1)),
+        persen:
+          totalSebaran > 0
+            ? Number(((counts.underweight / denom) * 100).toFixed(1))
+            : 0,
         barClass: "bg-orange-400",
         badgeClass: "bg-orange-50 text-orange-700",
       },
@@ -313,7 +408,10 @@ export default function AdminDashboardPage() {
         status: "overweight" as StatusGizi,
         label: "Overweight",
         jumlah: counts.overweight,
-        persen: Number(((counts.overweight / denom) * 100).toFixed(1)),
+        persen:
+          totalSebaran > 0
+            ? Number(((counts.overweight / denom) * 100).toFixed(1))
+            : 0,
         barClass: "bg-teal-600",
         badgeClass: "bg-teal-50 text-teal-700",
       },
@@ -321,7 +419,6 @@ export default function AdminDashboardPage() {
   }, [
     filterPosyandu,
     apiSebaran,
-    totalBalita,
     totalNormal,
     totalStunting,
     totalWasting,
@@ -335,7 +432,6 @@ export default function AdminDashboardPage() {
 
       <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-72 lg:pt-7 lg:pb-10">
         <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
-          {/* Top Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-xs sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
               <span className="font-semibold text-[#008f80]">
@@ -363,7 +459,6 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Header */}
           <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
@@ -402,7 +497,92 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Kartu Statistik Makro */}
+          {/* Kelola Unit Posyandu */}
+          <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+                  Daftar Unit Posyandu
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Unit posyandu yang dipantau di sistem dan tersedia di pilihan
+                  Kader saat input data balita.
+                </p>
+              </div>
+
+              <button
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#00A896] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#008f80]"
+                onClick={() => {
+                  setPesanPosyandu(null);
+                  setShowFormTambah((prev) => !prev);
+                }}
+                type="button"
+              >
+                {showFormTambah ? (
+                  <>
+                    <X className="h-4 w-4" />
+                    <span>Tutup Form</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    <span>Tambah Unit</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showFormTambah && (
+              <form
+                className="mt-4 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center"
+                onSubmit={handleTambahPosyandu}
+              >
+                <input
+                  aria-label="Nama unit posyandu baru"
+                  autoFocus
+                  className="w-full flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-[#00A896] focus:outline-none"
+                  onChange={(e) => setNamaPosyanduBaru(e.target.value)}
+                  placeholder="Ketik nama unit, misal: Posyandu Cempaka RW 05"
+                  type="text"
+                  value={namaPosyanduBaru}
+                />
+                <button
+                  className="inline-flex items-center justify-center rounded-xl bg-[#00A896] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#008f80] disabled:opacity-60"
+                  disabled={savingPosyandu}
+                  type="submit"
+                >
+                  {savingPosyandu ? "Menyimpan..." : "Simpan Unit"}
+                </button>
+              </form>
+            )}
+
+            {pesanPosyandu && (
+              <div
+                className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                  pesanPosyandu.type === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-rose-200 bg-rose-50 text-rose-700"
+                }`}
+              >
+                {pesanPosyandu.text}
+              </div>
+            )}
+
+            <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100 bg-slate-50/40">
+              {daftarUnitPosyandu.map((unit, idx) => (
+                <li
+                  className="flex items-center justify-between px-4 py-2.5 text-sm text-slate-700"
+                  key={unit}
+                >
+                  <span className="font-medium text-slate-800">{unit}</span>
+                  <span className="text-xs font-medium text-slate-400">
+                    #{idx + 1}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
           <section
             aria-label="Ringkasan statistik gizi wilayah"
             className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
@@ -497,12 +677,11 @@ export default function AdminDashboardPage() {
                 <span className="text-xs font-medium text-slate-500">Anak</span>
               </div>
               <p className="mt-2 truncate text-xs text-slate-500">
-                Stunting, wasting & underweight
+                Stunting, wasting &amp; underweight
               </p>
             </div>
           </section>
 
-          {/* Grid Utama: Sebaran StatusGizi & Rekap Per Posyandu */}
           <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-12">
             <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6 xl:col-span-5">
               <div>
@@ -510,7 +689,7 @@ export default function AdminDashboardPage() {
                   Sebaran Kategori StatusGizi
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Distribusi klasifikasi gizi pada populasi terpantau
+                  Distribusi klasifikasi gizi pada data pengukuran terpantau
                 </p>
               </div>
 
@@ -523,7 +702,7 @@ export default function AdminDashboardPage() {
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900">
-                          {item.jumlah} anak
+                          {item.jumlah} data
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}`}
@@ -536,7 +715,7 @@ export default function AdminDashboardPage() {
                       <div
                         className={`h-full rounded-full ${item.barClass}`}
                         style={{
-                          width: `${Math.min(item.persen * 1.15, 100)}%`,
+                          width: `${Math.min(item.persen, 100)}%`,
                         }}
                       />
                     </div>
@@ -588,31 +767,51 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {posyanduTampil.map((row) => (
-                      <tr
-                        className="transition hover:bg-slate-50/80"
-                        key={row.posyandu}
-                      >
-                        <td className="py-3.5 pr-3 font-bold text-slate-900 whitespace-nowrap">
-                          {row.posyandu}
-                        </td>
-                        <td className="px-3 py-3.5 text-xs font-bold text-slate-800 whitespace-nowrap">
-                          {row.totalBalita}
-                        </td>
-                        <td className="px-3 py-3.5 text-xs font-semibold text-[#008f80] whitespace-nowrap">
-                          {row.normal}
-                        </td>
-                        <td className="px-3 py-3.5 text-xs font-semibold text-rose-600 whitespace-nowrap">
-                          {row.stunting}
-                        </td>
-                        <td className="px-3 py-3.5 text-xs font-semibold text-amber-700 whitespace-nowrap">
-                          {row.wasting}
-                        </td>
-                        <td className="py-3.5 pl-3 text-right text-xs text-slate-600 whitespace-nowrap">
-                          {row.underweight} / {row.overweight}
+                    {loading ? (
+                      <tr>
+                        <td
+                          className="py-8 text-center text-sm text-slate-500"
+                          colSpan={6}
+                        >
+                          Memuat rekapitulasi posyandu...
                         </td>
                       </tr>
-                    ))}
+                    ) : posyanduTampil.length === 0 ? (
+                      <tr>
+                        <td
+                          className="py-8 text-center text-sm text-slate-500"
+                          colSpan={6}
+                        >
+                          Belum ada data posyandu atau balita yang tercatat.
+                        </td>
+                      </tr>
+                    ) : (
+                      posyanduTampil.map((row) => (
+                        <tr
+                          className="transition hover:bg-slate-50/80"
+                          key={row.posyandu}
+                        >
+                          <td className="py-3.5 pr-3 font-bold text-slate-900 whitespace-nowrap">
+                            {row.posyandu}
+                          </td>
+                          <td className="px-3 py-3.5 text-xs font-bold text-slate-800 whitespace-nowrap">
+                            {row.totalBalita}
+                          </td>
+                          <td className="px-3 py-3.5 text-xs font-semibold text-[#008f80] whitespace-nowrap">
+                            {row.normal}
+                          </td>
+                          <td className="px-3 py-3.5 text-xs font-semibold text-rose-600 whitespace-nowrap">
+                            {row.stunting}
+                          </td>
+                          <td className="px-3 py-3.5 text-xs font-semibold text-amber-700 whitespace-nowrap">
+                            {row.wasting}
+                          </td>
+                          <td className="py-3.5 pl-3 text-right text-xs text-slate-600 whitespace-nowrap">
+                            {row.underweight} / {row.overweight}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

@@ -62,6 +62,23 @@ const tokenKeysByRole: Record<RoleUser, string> = {
   admin: "poligizi_admin_token",
 };
 
+function clearPreviousAuthStorage() {
+  if (typeof window === "undefined") return;
+  const keysToClear = [
+    "poligizi_ortu_token",
+    "poligizi_kader_token",
+    "poligizi_admin_token",
+    "poligizi_auth_token",
+    "poligizi_token",
+    "poligizi_active_role",
+    "poligizi_user",
+    "poligizi_nama_kader",
+  ];
+  for (const key of keysToClear) {
+    localStorage.removeItem(key);
+  }
+}
+
 function normalizeRole(rawRole?: string): RoleUser | null {
   if (!rawRole) return null;
   const cleaned = rawRole.toLowerCase().replace(/[\s_-]+/g, "");
@@ -134,6 +151,7 @@ export default function LoginPage() {
       const resolvedRole = backendRole ?? selectedRole;
       const tokenStr = String(token);
 
+      clearPreviousAuthStorage();
       localStorage.setItem(tokenKeysByRole[resolvedRole], tokenStr);
       localStorage.setItem("poligizi_auth_token", tokenStr);
       localStorage.setItem("poligizi_active_role", resolvedRole);

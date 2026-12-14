@@ -25,8 +25,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/penimbangan', [PenimbanganController::class, 'index']);
     Route::post('/penimbangan', [PenimbanganController::class, 'store']);
 
-    // Dashboard Admin & Simulasi Perbandingan 4 Model ML
+    // Dashboard Admin, Master Posyandu & Simulasi Perbandingan 4 Model ML
     Route::get('/admin/dashboard', [AdminController::class, 'dashboard']);
+    Route::get('/admin/posyandu', [AdminController::class, 'listPosyandu']);
+    Route::post('/admin/posyandu', [AdminController::class, 'storePosyandu']);
     Route::post('/simulasi-model', [AdminController::class, 'simulasiModel']);
     Route::get('/simulasi-model/metrics', [AdminController::class, 'metricsModel']);
 
