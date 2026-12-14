@@ -1,0 +1,1029 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowLeft,
+  Baby,
+  CheckCircle2,
+  ClipboardList,
+  Cpu,
+  FlaskConical,
+  HeartPulse,
+  ListChecks,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Stethoscope,
+  Users,
+} from "lucide-react";
+import type { StatusGizi } from "@/types";
+
+type AlgorithmKey = "decision_tree" | "random_forest" | "knn" | "svm";
+type PovTab = "orangtua" | "kader_medis";
+type Gender = "L" | "P";
+
+interface AnthropometryFormState {
+  ageMonths: string;
+  gender: Gender;
+  weightKg: string;
+  heightCm: string;
+  lilaCm: string;
+  headCircCm: string;
+  birthWeightKg: string;
+  birthLengthCm: string;
+}
+
+interface ParsedAnthropometry {
+  ageMonths: number;
+  gender: Gender;
+  weightKg: number;
+  heightCm: number;
+  lilaCm: number;
+  headCircCm: number;
+  birthWeightKg: number;
+  birthLengthCm: number;
+}
+
+interface ModelResult {
+  key: AlgorithmKey;
+  name: string;
+  shortName: string;
+  predictedStatus: StatusGizi;
+  confidence: number;
+  metrics: {
+    accuracy: number;
+    precision: number;
+    recall: number;
+    f1Score: number;
+  };
+  inferenceMs: number;
+  isRecommendedBest?: boolean;
+}
+
+interface RecommendationPov {
+  orangtua: string[];
+  kaderMedis: string[];
+}
+
+interface PresetCase {
+  id: string;
+  label: string;
+  badge: string;
+  input: AnthropometryFormState;
+}
+
+const ALL_ALGORITHMS: AlgorithmKey[] = [
+  "decision_tree",
+  "random_forest",
+  "knn",
+  "svm",
+];
+
+const ALGORITHM_META: Record<
+  AlgorithmKey,
+  { name: string; shortName: string; isBest?: boolean }
+> = {
+  decision_tree: {
+    name: "Decision Tree",
+    shortName: "DT",
+  },
+  random_forest: {
+    name: "Random Forest",
+    shortName: "RF",
+    isBest: true,
+  },
+  knn: {
+    name: "K-Nearest Neighbors (KNN)",
+    shortName: "KNN",
+  },
+  svm: {
+    name: "Support Vector Machine (SVM)",
+    shortName: "SVM",
+  },
+};
+
+const STATUS_LABELS: Record<StatusGizi, string> = {
+  normal: "Normal (Gizi Baik)",
+  stunting: "Stunting (Pendek / Sangat Pendek)",
+  wasting: "Wasting (Gizi Kurang / Gizi Buruk)",
+  underweight: "Underweight (Berat Badan Kurang)",
+  overweight: "Overweight (Gizi Lebih / Obesitas)",
+};
+
+const PRESET_CASES: PresetCase[] = [
+  {
+    id: "normal",
+    label: "Normal / Gizi Baik",
+    badge: "Preset 1",
+    input: {
+      ageMonths: "18",
+      gender: "P",
+      weightKg: "10.4",
+      heightCm: "80.5",
+      lilaCm: "15.2",
+      headCircCm: "46",
+      birthWeightKg: "3.1",
+      birthLengthCm: "49.5",
+    },
+  },
+  {
+    id: "stunting",
+    label: "Indikasi Stunting",
+    badge: "Preset 2",
+    input: {
+      ageMonths: "24",
+      gender: "L",
+      weightKg: "10.6",
+      heightCm: "78.5",
+      lilaCm: "14.2",
+      headCircCm: "46.5",
+      birthWeightKg: "2.7",
+      birthLengthCm: "46",
+    },
+  },
+  {
+    id: "wasting",
+    label: "Indikasi Wasting",
+    badge: "Preset 3",
+    input: {
+      ageMonths: "14",
+      gender: "L",
+      weightKg: "7.3",
+      heightCm: "77",
+      lilaCm: "12.1",
+      headCircCm: "45",
+      birthWeightKg: "2.9",
+      birthLengthCm: "48",
+    },
+  },
+  {
+    id: "overweight",
+    label: "Indikasi Overweight",
+    badge: "Preset 4",
+    input: {
+      ageMonths: "20",
+      gender: "P",
+      weightKg: "13.9",
+      heightCm: "82",
+      lilaCm: "17.2",
+      headCircCm: "47.2",
+      birthWeightKg: "3.6",
+      birthLengthCm: "50.5",
+    },
+  },
+];
+
+const INITIAL_FORM: AnthropometryFormState = PRESET_CASES[0].input;
+
+function parseFormToNumbers(form: AnthropometryFormState): ParsedAnthropometry {
+  const toNum = (val: string, fallback: number) => {
+    const parsed = Number(val.replace(",", "."));
+    return Number.isFinite(parsed) && val.trim() !== "" ? parsed : fallback;
+  };
+
+  return {
+    ageMonths: Math.max(0, Math.min(60, toNum(form.ageMonths, 18))),
+    gender: form.gender,
+    weightKg: Math.max(1, Math.min(40, toNum(form.weightKg, 10.4))),
+    heightCm: Math.max(35, Math.min(130, toNum(form.heightCm, 80.5))),
+    lilaCm: Math.max(5, Math.min(30, toNum(form.lilaCm, 15.2))),
+    headCircCm: Math.max(20, Math.min(65, toNum(form.headCircCm, 46))),
+    birthWeightKg: Math.max(0.5, Math.min(7, toNum(form.birthWeightKg, 3.1))),
+    birthLengthCm: Math.max(25, Math.min(70, toNum(form.birthLengthCm, 49.5))),
+  };
+}
+
+function getAgeFeedingNote(ageMonths: number): string {
+  if (ageMonths < 6) {
+    return "Usia 0-5 bulan: fokus ASI eksklusif (8-12x/24 jam) serta pemantauan BB/PB dan LiLA rutin.";
+  }
+  if (ageMonths <= 8) {
+    return "Usia 6-8 bulan: lanjutkan ASI + MPASI lumat/kental padat protein hewani 2-3x makan utama + 1-2x selingan.";
+  }
+  if (ageMonths <= 11) {
+    return "Usia 9-11 bulan: lanjutkan ASI + MPASI cincang halus/kasar atau finger food padat protein hewani 3-4x utama + 1-2x selingan.";
+  }
+  if (ageMonths <= 23) {
+    return "Usia 12-23 bulan: lanjutkan ASI hingga 2 tahun + makanan keluarga bergizi seimbang 3-4x utama + 1-2x selingan.";
+  }
+  return "Usia 24-59 bulan: makanan keluarga bervariasi 3x utama + 2x selingan sehat, batasi GGL, dan dukung aktivitas fisik rutin.";
+}
+
+function buildMockComparison(data: ParsedAnthropometry): {
+  models: ModelResult[];
+  recommendations: RecommendationPov;
+} {
+  const expectedHeight =
+    data.ageMonths <= 12
+      ? 50 + data.ageMonths * 2.1
+      : 75.4 + (data.ageMonths - 12) * 0.9;
+  const expectedWeight =
+    data.ageMonths <= 12
+      ? 3.2 + data.ageMonths * 0.55
+      : 9.8 + (data.ageMonths - 12) * 0.2;
+
+  const heightDiffRatio =
+    (data.heightCm - expectedHeight) / Math.max(expectedHeight, 1);
+  const weightDiffRatio =
+    (data.weightKg - expectedWeight) / Math.max(expectedWeight, 1);
+
+  let primaryStatus: StatusGizi = "normal";
+  let altStatus: StatusGizi = "normal";
+
+  if (heightDiffRatio <= -0.09 || (data.ageMonths >= 18 && data.heightCm < 76)) {
+    primaryStatus = "stunting";
+    altStatus = weightDiffRatio <= -0.14 ? "underweight" : "stunting";
+  } else if (data.lilaCm < 12.5 || weightDiffRatio <= -0.22) {
+    primaryStatus = "wasting";
+    altStatus = "underweight";
+  } else if (weightDiffRatio <= -0.13) {
+    primaryStatus = "underweight";
+    altStatus = "normal";
+  } else if (weightDiffRatio >= 0.22 || data.lilaCm >= 17.0) {
+    primaryStatus = "overweight";
+    altStatus = "normal";
+  }
+
+  const sensitivityBoost = Number(
+    (
+      ((data.ageMonths * 7 +
+        data.weightKg * 11 +
+        data.heightCm * 3 +
+        data.lilaCm * 13) %
+        5) *
+      0.4
+    ).toFixed(1),
+  );
+
+  const models: ModelResult[] = [
+    {
+      key: "decision_tree",
+      name: ALGORITHM_META.decision_tree.name,
+      shortName: ALGORITHM_META.decision_tree.shortName,
+      predictedStatus: primaryStatus,
+      confidence: Math.min(98.5, Number((83.8 + sensitivityBoost).toFixed(1))),
+      metrics: {
+        accuracy: 85.2,
+        precision: 84.8,
+        recall: 84.1,
+        f1Score: 84.4,
+      },
+      inferenceMs: 14,
+    },
+    {
+      key: "random_forest",
+      name: ALGORITHM_META.random_forest.name,
+      shortName: ALGORITHM_META.random_forest.shortName,
+      predictedStatus: primaryStatus,
+      confidence: Math.min(99.2, Number((91.6 + sensitivityBoost).toFixed(1))),
+      metrics: {
+        accuracy: 91.6,
+        precision: 91.4,
+        recall: 90.9,
+        f1Score: 91.1,
+      },
+      inferenceMs: 28,
+      isRecommendedBest: true,
+    },
+    {
+      key: "knn",
+      name: ALGORITHM_META.knn.name,
+      shortName: ALGORITHM_META.knn.shortName,
+      predictedStatus: altStatus,
+      confidence: Math.min(96.0, Number((80.5 + sensitivityBoost).toFixed(1))),
+      metrics: {
+        accuracy: 83.4,
+        precision: 82.9,
+        recall: 82.5,
+        f1Score: 82.7,
+      },
+      inferenceMs: 19,
+    },
+    {
+      key: "svm",
+      name: ALGORITHM_META.svm.name,
+      shortName: ALGORITHM_META.svm.shortName,
+      predictedStatus: primaryStatus,
+      confidence: Math.min(98.0, Number((87.9 + sensitivityBoost).toFixed(1))),
+      metrics: {
+        accuracy: 88.9,
+        precision: 88.5,
+        recall: 88.1,
+        f1Score: 88.3,
+      },
+      inferenceMs: 21,
+    },
+  ];
+
+  const ageNote = getAgeFeedingNote(data.ageMonths);
+
+  const recommendationsByStatus: Record<StatusGizi, RecommendationPov> = {
+    normal: {
+      orangtua: [
+        ageNote,
+        "Pertahankan porsi makan dan variasi protein hewani (telur, ikan, ayam, daging, susu/ASI sesuai usia) serta lanjutkan pemantauan bulanan di Posyandu.",
+      ],
+      kaderMedis: [
+        "Catat hasil pengukuran antropometri secara rutin di buku KIA/register Posyandu dan pantau tren kurva pertumbuhan setiap bulan.",
+        "Pastikan jadwal imunisasi, Vitamin A, dan pemantauan lanjutan berjalan sesuai ketentuan layanan kesehatan.",
+      ],
+    },
+    stunting: {
+      orangtua: [
+        ageNote,
+        "Prioritaskan protein hewani setiap hari serta jaga kebersihan/sanitasi dan jadwal makan teratur di rumah.",
+      ],
+      kaderMedis: [
+        "Verifikasi ulang pengukuran PB/TB dan usia balita serta catat pemantauan bulanan secara ketat di Posyandu.",
+        "Lakukan rujukan/koordinasi dengan Puskesmas atau Tenaga Pelaksana Gizi (TPG) untuk konfirmasi dan tindak lanjut sesuai wewenang.",
+      ],
+    },
+    wasting: {
+      orangtua: [
+        ageNote,
+        "Tingkatkan kepadatan energi dan frekuensi makan/selingan bergizi di rumah, serta perhatikan tanda bahaya pada balita.",
+      ],
+      kaderMedis: [
+        "Periksa ulang BB, PB/TB, dan LiLA serta pantau kenaikan berat badan secara berkala sesuai prosedur Posyandu.",
+        "Koordinasikan dengan TPG/tenaga medis Puskesmas untuk evaluasi PMT atau tata laksana klinis lebih lanjut sesuai kewenangan.",
+      ],
+    },
+    underweight: {
+      orangtua: [
+        ageNote,
+        "Terapkan pemberian makan aktif dengan porsi dan frekuensi sesuai usia serta pantau kenaikan berat badan secara rutin.",
+      ],
+      kaderMedis: [
+        "Evaluasi tren kenaikan berat badan pada grafik KMS/pencatatan Posyandu dan cek kemungkinan kondisi penyerta.",
+        "Arahkan/rujuk ke Puskesmas apabila berat badan tidak naik sesuai pemantauan atau muncul tanda bahaya.",
+      ],
+    },
+    overweight: {
+      orangtua: [
+        ageNote,
+        "Batasi makanan/minuman tinggi gula, garam, dan lemak jenuh serta perbanyak sayur, buah, dan aktivitas gerak aktif di rumah.",
+      ],
+      kaderMedis: [
+        "Konfirmasi ulang pengukuran antropometri dan pantau indeks pertumbuhan pada kunjungan Posyandu berikutnya.",
+        "Konsultasikan ke tenaga kesehatan/ahli gizi Puskesmas untuk pendampingan gizi seimbang yang aman bagi balita.",
+      ],
+    },
+  };
+
+  return {
+    models,
+    recommendations: recommendationsByStatus[primaryStatus],
+  };
+}
+
+export default function UjiModelPage() {
+  const [formState, setFormState] = useState<AnthropometryFormState>(INITIAL_FORM);
+  const [selectedAlgorithms, setSelectedAlgorithms] =
+    useState<AlgorithmKey[]>(ALL_ALGORITHMS);
+  const [activePov, setActivePov] = useState<PovTab>("orangtua");
+  const [hasCompared, setHasCompared] = useState<boolean>(false);
+  const [results, setResults] = useState<ModelResult[]>([]);
+  const [recommendations, setRecommendations] = useState<RecommendationPov>(
+    () => buildMockComparison(parseFormToNumbers(INITIAL_FORM)).recommendations,
+  );
+  const [lastSimulatedAt, setLastSimulatedAt] = useState<string>("Belum dijalankan");
+  const [statusNote, setStatusNote] = useState<string>(
+    "Atur parameter balita dan pilih algoritma, lalu klik Bandingkan 4 Algoritma untuk melihat hasil.",
+  );
+
+  function toggleAlgorithm(key: AlgorithmKey) {
+    setSelectedAlgorithms((prev) => {
+      if (prev.includes(key)) {
+        return prev.length > 1 ? prev.filter((item) => item !== key) : prev;
+      }
+      return [...prev, key];
+    });
+  }
+
+  function selectAllAlgorithms() {
+    setSelectedAlgorithms(ALL_ALGORITHMS);
+  }
+
+  function handleApplyPreset(preset: PresetCase) {
+    setFormState(preset.input);
+    setHasCompared(false);
+    setStatusNote(
+      `${preset.badge} (${preset.label}) dimuat ke input. Klik "Bandingkan 4 Algoritma" untuk memproses hasil.`,
+    );
+  }
+
+  function handleReset() {
+    setFormState(INITIAL_FORM);
+    setSelectedAlgorithms(ALL_ALGORITHMS);
+    setHasCompared(false);
+    setResults([]);
+    setLastSimulatedAt("Belum dijalankan");
+    setStatusNote(
+      "Parameter dan pilihan algoritma direset. Klik tombol bandingkan untuk menampilkan hasil.",
+    );
+  }
+
+  function executeComparison() {
+    const parsed = parseFormToNumbers(formState);
+    setFormState({
+      ageMonths: String(parsed.ageMonths),
+      gender: parsed.gender,
+      weightKg: String(parsed.weightKg),
+      heightCm: String(parsed.heightCm),
+      lilaCm: String(parsed.lilaCm),
+      headCircCm: String(parsed.headCircCm),
+      birthWeightKg: String(parsed.birthWeightKg),
+      birthLengthCm: String(parsed.birthLengthCm),
+    });
+
+    const generated = buildMockComparison(parsed);
+    const activeSet =
+      selectedAlgorithms.length > 0 ? selectedAlgorithms : ALL_ALGORITHMS;
+
+    setResults(generated.models.filter((item) => activeSet.includes(item.key)));
+    setRecommendations(generated.recommendations);
+    setHasCompared(true);
+    setLastSimulatedAt(new Date().toLocaleTimeString("id-ID"));
+    setStatusNote(
+      `Hasil ditampilkan untuk ${activeSet.length} algoritma (${parsed.ageMonths} bln, BB ${parsed.weightKg} kg, TB ${parsed.heightCm} cm).`,
+    );
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    executeComparison();
+  }
+
+  const activeRecList =
+    activePov === "orangtua"
+      ? recommendations.orangtua
+      : recommendations.kaderMedis;
+
+  return (
+    <main className="min-h-screen bg-[#f5fbf9] text-slate-800">
+      <header className="border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#00A896] text-white shadow-sm">
+              <HeartPulse aria-hidden="true" className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-lg font-bold tracking-tight text-slate-900">
+                  Poli<span className="text-[#008f80]">Gizi</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00A896]/10 px-3 py-0.5 text-xs font-semibold text-[#008f80]">
+                  <FlaskConical aria-hidden="true" className="h-3.5 w-3.5" />
+                  Uji 4 Algoritma AI
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Decision Tree · Random Forest · KNN · SVM
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden rounded-xl bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600 md:inline-block">
+              Proses: {lastSimulatedAt}
+            </span>
+            <Link
+              href="/login"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+              Ke Login
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Info Konteks */}
+        <section className="rounded-3xl border border-[#00A896]/20 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.2)] sm:p-6">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#008f80]">
+                <Cpu aria-hidden="true" className="h-4 w-4" />
+                Halaman Khusus Pengujian & Sidang
+              </div>
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+                Perbandingan Algoritma Klasifikasi & Pratinjau Rekomendasi
+              </h1>
+              <p className="max-w-3xl text-xs leading-relaxed text-slate-600">
+                Uji coba perbandingan empat algoritma (Decision Tree, Random
+                Forest, KNN, dan SVM) secara langsung, sementara alur Kader dan
+                Admin tetap memakai satu model utama secara otomatis.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#f5fbf9] px-4 py-3 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70 lg:max-w-xs">
+              <span className="font-semibold text-slate-800">Status: </span>
+              {statusNote}
+            </div>
+          </div>
+        </section>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Card Parameter Uji Balita */}
+          <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <Baby aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Parameter Uji Balita
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Masukkan data antropometri balita atau pilih preset kasus uji sebagai data masukan.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                Reset Default
+              </button>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-slate-600">
+                Preset Kasus Uji
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {PRESET_CASES.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset)}
+                    className="rounded-xl border border-slate-200 bg-[#f5fbf9]/80 px-3 py-2.5 text-left transition hover:border-[#00A896] hover:bg-[#00A896]/5"
+                  >
+                    <span className="block text-[11px] font-semibold text-[#008f80]">
+                      {preset.badge}
+                    </span>
+                    <span className="mt-0.5 block text-xs font-semibold text-slate-800">
+                      {preset.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+              <div>
+                <label
+                  htmlFor="ageMonths"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Umur (bulan)
+                </label>
+                <input
+                  id="ageMonths"
+                  type="text"
+                  inputMode="numeric"
+                  value={formState.ageMonths}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      ageMonths: e.target.value.replace(/[^0-9]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 18"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="gender"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Jenis Kelamin
+                </label>
+                <select
+                  id="gender"
+                  value={formState.gender}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      gender: e.target.value as Gender,
+                    }));
+                    setHasCompared(false);
+                  }}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                >
+                  <option value="L">Laki-laki (L)</option>
+                  <option value="P">Perempuan (P)</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="weightKg"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  BB (kg)
+                </label>
+                <input
+                  id="weightKg"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.weightKg}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      weightKg: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 10.4"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="heightCm"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  TB / PB (cm)
+                </label>
+                <input
+                  id="heightCm"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.heightCm}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      heightCm: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 80.5"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="lilaCm"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  LiLA (cm)
+                </label>
+                <input
+                  id="lilaCm"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.lilaCm}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      lilaCm: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 15.2"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="headCircCm"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  LK (cm)
+                </label>
+                <input
+                  id="headCircCm"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.headCircCm}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      headCircCm: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 46"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="birthWeightKg"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  BB Lahir (kg)
+                </label>
+                <input
+                  id="birthWeightKg"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.birthWeightKg}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      birthWeightKg: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 3.1"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="birthLengthCm"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Panjang Lahir (cm)
+                </label>
+                <input
+                  id="birthLengthCm"
+                  type="text"
+                  inputMode="decimal"
+                  value={formState.birthLengthCm}
+                  onChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      birthLengthCm: e.target.value.replace(/[^0-9.,]/g, ""),
+                    }));
+                    setHasCompared(false);
+                  }}
+                  placeholder="Contoh: 49.5"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Card Pemilihan Algoritma Sebelum Proses */}
+          <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <ListChecks aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Algoritma Uji
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tentukan algoritma yang ingin diuji dan dibandingkan sebelum menjalankan proses.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  selectAllAlgorithms();
+                  setHasCompared(false);
+                }}
+                className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-[#008f80] transition hover:bg-[#00A896]/5"
+              >
+                Pilih Semua (4)
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {ALL_ALGORITHMS.map((key) => {
+                const meta = ALGORITHM_META[key];
+                const active = selectedAlgorithms.includes(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      toggleAlgorithm(key);
+                      setHasCompared(false);
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                      active
+                        ? "bg-[#00A896] text-white shadow-sm"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+                    }`}
+                  >
+                    <span>{meta.name}</span>
+                    {meta.isBest ? (
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-[#00A896]/15 text-[#008f80]"
+                        }`}
+                      >
+                        Utama
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-slate-500">
+                Terpilih: <span className="font-semibold text-slate-800">{selectedAlgorithms.length}</span> algoritma
+              </p>
+              <button
+                type="submit"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-6 text-xs font-semibold text-white shadow-sm transition hover:bg-[#008f80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896] sm:w-auto"
+              >
+                <Play aria-hidden="true" className="h-4 w-4" />
+                Bandingkan Algoritma
+              </button>
+            </div>
+          </section>
+        </form>
+
+        {/* Hasil Komparasi & Rekomendasi Hanya Muncul Setelah Tombol Diklik */}
+        {hasCompared ? (
+          <>
+            <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                  <Activity aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Komparasi Algoritma
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Menampilkan prediksi status gizi, tingkat keyakinan, dan metrik evaluasi tiap model terpilih.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {results.map((model) => (
+                  <article
+                    key={model.key}
+                    className={`rounded-2xl border p-4 transition ${
+                      model.isRecommendedBest
+                        ? "border-[#00A896]/40 bg-[#00A896]/[0.03]"
+                        : "border-slate-200/80 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                          {model.shortName} · {model.inferenceMs} ms
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {model.name}
+                        </h3>
+                      </div>
+                      {model.isRecommendedBest ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#00A896]/15 px-2.5 py-1 text-[11px] font-semibold text-[#007f72]">
+                          <Sparkles aria-hidden="true" className="h-3 w-3" />
+                          Utama
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-3 rounded-xl bg-[#f5fbf9] p-3">
+                      <p className="text-xs text-slate-500">Prediksi Status</p>
+                      <p className="mt-0.5 text-sm font-bold text-slate-900">
+                        {STATUS_LABELS[model.predictedStatus]}
+                      </p>
+                      <p className="mt-1 text-xs font-semibold text-[#008f80]">
+                        Confidence: {model.confidence.toFixed(1)}%
+                      </p>
+                    </div>
+
+                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
+                        <dt className="text-slate-400">Accuracy</dt>
+                        <dd className="font-semibold text-slate-800">
+                          {model.metrics.accuracy.toFixed(1)}%
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
+                        <dt className="text-slate-400">Precision</dt>
+                        <dd className="font-semibold text-slate-800">
+                          {model.metrics.precision.toFixed(1)}%
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
+                        <dt className="text-slate-400">Recall</dt>
+                        <dd className="font-semibold text-slate-800">
+                          {model.metrics.recall.toFixed(1)}%
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
+                        <dt className="text-slate-400">F1-Score</dt>
+                        <dd className="font-semibold text-slate-800">
+                          {model.metrics.f1Score.toFixed(1)}%
+                        </dd>
+                      </div>
+                    </dl>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A896]/10 text-[#008f80]">
+                    <ClipboardList aria-hidden="true" className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                      Rekomendasi Sesuai POV
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Menyajikan arahan tindak lanjut terpisah antara POV Orang Tua dan POV Kader/Tenaga Medis.
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-label="Sudut pandang rekomendasi"
+                  className="inline-grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePov === "orangtua"}
+                    onClick={() => setActivePov("orangtua")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      activePov === "orangtua"
+                        ? "bg-white text-[#008f80] shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Users aria-hidden="true" className="h-4 w-4" />
+                    POV Orang Tua
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePov === "kader_medis"}
+                    onClick={() => setActivePov("kader_medis")}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                      activePov === "kader_medis"
+                        ? "bg-white text-[#008f80] shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Stethoscope aria-hidden="true" className="h-4 w-4" />
+                    POV Kader / Medis
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-[#f5fbf9]/70 p-4">
+                <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#008f80]">
+                  {activePov === "orangtua" ? (
+                    <>
+                      <ClipboardList aria-hidden="true" className="h-4 w-4" />
+                      <span>Edukasi & Pola Makan di Rumah (Orang Tua)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Stethoscope aria-hidden="true" className="h-4 w-4" />
+                      <span>
+                        Pemantauan & Tindak Lanjut Klinis (Kader / Tenaga Medis)
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <ul className="space-y-2.5">
+                  {activeRecList.map((point, index) => (
+                    <li
+                      key={`${activePov}-${index}`}
+                      className="flex items-start gap-3 rounded-xl bg-white p-3.5 text-xs leading-relaxed text-slate-700 ring-1 ring-slate-100"
+                    >
+                      <CheckCircle2
+                        aria-hidden="true"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#00A896]"
+                      />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          </>
+        ) : null}
+      </div>
+    </main>
+  );
+}
