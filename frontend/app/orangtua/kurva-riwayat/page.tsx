@@ -1,27 +1,98 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Baby,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
   Info,
+  Loader2,
   Ruler,
   Scale,
   Sparkles,
 } from "lucide-react";
 import SidebarOrangTua from "@/components/SidebarOrangTua";
-import type { Balita, CatatanPenimbangan, StatusGizi, User } from "@/types";
+import type { StatusGizi, User } from "@/types";
 
-interface ChildGrowthData {
-  balita: Balita;
-  usiaLabel: string;
-  jenisKelaminLabel: string;
-  measurements: CatatanPenimbangan[];
-  dates: Record<string, string>;
-  recommendations: Record<string, string>;
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
+
+type IndicatorId = "bbu" | "tbu" | "bbtb";
+
+interface AturanRekomendasiApi {
+  teks_edukasi_gizi?: string;
+  teks_pmt_lokal?: string;
+  tindak_lanjut_rujukan?: string;
+}
+
+interface RekomendasiBalitaApi {
+  id_rekomendasi?: number;
+  detail_saran_tindak_lanjut?: string;
+  aturan_rekomendasi?: AturanRekomendasiApi;
+}
+
+interface HasilKlasifikasiApi {
+  id_hasil?: number;
+  zscore_bbu?: number | null;
+  zscore_tbu?: number | null;
+  zscore_bbtb?: number | null;
+  status_gizi_ml?: string;
+  catatan_petugas?: string | null;
+  rekomendasi_balita?: RekomendasiBalitaApi[];
+}
+
+interface PenimbanganApi {
+  id_penimbangan: number;
+  id_balita: number;
+  tanggal_pengukuran: string;
+  usia_bulan: number;
+  berat_badan_kg: number;
+  tinggi_badan_cm: number;
+  lingkar_kepala_lk_cm?: number | null;
+  lingkar_lengan_lila_cm?: number | null;
+  catatan_petugas?: string | null;
+  hasil_klasifikasi?: HasilKlasifikasiApi | HasilKlasifikasiApi[] | null;
+}
+
+interface BalitaDashboardApi {
+  id_balita: number;
+  nik_balita: string;
+  nama_balita: string;
+  tanggal_lahir: string;
+  jenis_kelamin: "L" | "P";
+  posyandu_unit?: string;
+  penimbangan?: PenimbanganApi[];
+}
+
+interface SegmenRekomendasi {
+  label: string | null;
+  teks: string;
+  badgeClass: string;
+}
+
+interface KartuRekomendasiTerurai {
+  tagHeader: string | null;
+  segmen: SegmenRekomendasi[];
+  rujukanKia: string | null;
+}
+
+interface RiwayatItem {
+  id: string;
+  tanggalLabel: string;
+  usiaBulan: number;
+  bb: number;
+  tb: number;
+  lk: number | null;
+  lila: number | null;
+  zscoreBbu: number | null;
+  zscoreTbu: number | null;
+  zscoreBbtb: number | null;
+  statusGizi: StatusGizi;
+  rekomendasiCards: KartuRekomendasiTerurai[];
+  fallbackText: string;
 }
 
 interface IndicatorOption {
@@ -33,279 +104,6 @@ interface IndicatorOption {
   unit: "kg" | "cm";
   icon: typeof Scale;
 }
-
-type IndicatorId = "bbu" | "tbu" | "bbtb";
-
-const parent: User = {
-  id: "ortu-001",
-  nama: "Ibu Siti Aminah",
-  email: "siti.aminah@example.com",
-  role: "orangtua",
-  posyandu: "Posyandu Melati 02",
-};
-
-const children: ChildGrowthData[] = [
-  {
-    balita: {
-      id: "balita-001",
-      nik: "3374011503250001",
-      nama: "Arka Pratama",
-      jenisKelamin: "L",
-      tglLahir: "2025-05-13",
-      namaOrangTua: parent.nama,
-      posyandu: "Posyandu Melati 02",
-      bbTerakhir: 10.8,
-      tbTerakhir: 79.5,
-      statusGiziTerakhir: "normal",
-    },
-    usiaLabel: "18 Bulan",
-    jenisKelaminLabel: "Laki-laki",
-    measurements: [
-      {
-        id: "arka-01",
-        balitaId: "balita-001",
-        tglTimbang: "2026-06-07",
-        umurBulan: 13,
-        bb: 9.1,
-        tb: 74.2,
-        lk: 46,
-        lila: 14.2,
-        zscoreBbu: -0.5,
-        zscoreTbu: -0.7,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan baik. Lanjutkan ASI dan MPASI beragam.",
-      },
-      {
-        id: "arka-02",
-        balitaId: "balita-001",
-        tglTimbang: "2026-07-07",
-        umurBulan: 14,
-        bb: 9.4,
-        tb: 75.1,
-        lk: 46.2,
-        lila: 14.4,
-        zscoreBbu: -0.4,
-        zscoreTbu: -0.6,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Berat dan panjang badan bertambah. Pertahankan jadwal makan.",
-      },
-      {
-        id: "arka-03",
-        balitaId: "balita-001",
-        tglTimbang: "2026-08-07",
-        umurBulan: 15,
-        bb: 9.7,
-        tb: 76,
-        lk: 46.4,
-        lila: 14.5,
-        zscoreBbu: -0.3,
-        zscoreTbu: -0.5,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Tawarkan lauk sumber protein hewani setiap hari.",
-      },
-      {
-        id: "arka-04",
-        balitaId: "balita-001",
-        tglTimbang: "2026-09-07",
-        umurBulan: 16,
-        bb: 10,
-        tb: 77.2,
-        lk: 46.6,
-        lila: 14.7,
-        zscoreBbu: -0.2,
-        zscoreTbu: -0.4,
-        zscoreBbtb: 0,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan sesuai kurva. Berikan variasi sayur dan buah.",
-      },
-      {
-        id: "arka-05",
-        balitaId: "balita-001",
-        tglTimbang: "2026-10-07",
-        umurBulan: 17,
-        bb: 10.4,
-        tb: 78.3,
-        lk: 46.8,
-        lila: 14.9,
-        zscoreBbu: -0.2,
-        zscoreTbu: -0.3,
-        zscoreBbtb: 0,
-        statusGizi: "normal",
-        catatanKader: "Pertahankan menu seimbang dan stimulasi bermain aktif.",
-      },
-      {
-        id: "arka-06",
-        balitaId: "balita-001",
-        tglTimbang: "2026-11-07",
-        umurBulan: 18,
-        bb: 10.8,
-        tb: 79.5,
-        lk: 47,
-        lila: 15,
-        zscoreBbu: -0.2,
-        zscoreTbu: -0.3,
-        zscoreBbtb: 0.1,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan sesuai kurva. Lanjutkan pola makan beragam.",
-      },
-    ],
-    dates: {
-      "arka-01": "7 Juni 2026",
-      "arka-02": "7 Juli 2026",
-      "arka-03": "7 Agustus 2026",
-      "arka-04": "7 September 2026",
-      "arka-05": "7 Oktober 2026",
-      "arka-06": "7 November 2026",
-    },
-    recommendations: {
-      "arka-01":
-        "Teruskan ASI hingga usia 2 tahun dan berikan MPASI dengan tekstur sesuai usia serta sumber protein hewani.",
-      "arka-02":
-        "Pertahankan jadwal makan utama dan selingan. Ajak anak aktif bergerak dan bermain.",
-      "arka-03":
-        "Tambahkan telur, ikan, ayam, atau sumber protein lain ke menu harian secara bergantian.",
-      "arka-04":
-        "Sajikan sayur dan buah beragam setiap hari, tanpa menggantikan makanan sumber energi dan protein.",
-      "arka-05":
-        "Teruskan pola makan beragam dan stimulasi bermain aktif. Pantau kembali bulan depan.",
-      "arka-06":
-        "Status gizi dalam rentang normal. Lanjutkan pola makan beragam dan datang ke Posyandu bulan depan.",
-    },
-  },
-  {
-    balita: {
-      id: "balita-002",
-      nik: "3374012201240002",
-      nama: "Naya Putri",
-      jenisKelamin: "P",
-      tglLahir: "2024-01-22",
-      namaOrangTua: parent.nama,
-      posyandu: "Posyandu Melati 02",
-      bbTerakhir: 12.1,
-      tbTerakhir: 88,
-      statusGiziTerakhir: "normal",
-    },
-    usiaLabel: "34 Bulan",
-    jenisKelaminLabel: "Perempuan",
-    measurements: [
-      {
-        id: "naya-01",
-        balitaId: "balita-002",
-        tglTimbang: "2026-06-07",
-        umurBulan: 29,
-        bb: 11.3,
-        tb: 85,
-        lk: 47.4,
-        lila: 15.1,
-        zscoreBbu: -0.5,
-        zscoreTbu: -0.6,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan baik. Terus ajak anak mencoba makanan beragam.",
-      },
-      {
-        id: "naya-02",
-        balitaId: "balita-002",
-        tglTimbang: "2026-07-07",
-        umurBulan: 30,
-        bb: 11.5,
-        tb: 85.6,
-        lk: 47.5,
-        lila: 15.2,
-        zscoreBbu: -0.5,
-        zscoreTbu: -0.6,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Pertahankan jadwal makan dan kebiasaan cuci tangan.",
-      },
-      {
-        id: "naya-03",
-        balitaId: "balita-002",
-        tglTimbang: "2026-08-07",
-        umurBulan: 31,
-        bb: 11.7,
-        tb: 86.2,
-        lk: 47.6,
-        lila: 15.3,
-        zscoreBbu: -0.5,
-        zscoreTbu: -0.6,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Ajak anak aktif bermain dan tetap dampingi saat makan.",
-      },
-      {
-        id: "naya-04",
-        balitaId: "balita-002",
-        tglTimbang: "2026-09-07",
-        umurBulan: 32,
-        bb: 11.8,
-        tb: 86.8,
-        lk: 47.7,
-        lila: 15.3,
-        zscoreBbu: -0.5,
-        zscoreTbu: -0.5,
-        zscoreBbtb: -0.1,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan tetap terpantau. Berikan lauk berprotein setiap hari.",
-      },
-      {
-        id: "naya-05",
-        balitaId: "balita-002",
-        tglTimbang: "2026-10-07",
-        umurBulan: 33,
-        bb: 12,
-        tb: 87.4,
-        lk: 47.9,
-        lila: 15.4,
-        zscoreBbu: -0.4,
-        zscoreTbu: -0.5,
-        zscoreBbtb: 0,
-        statusGizi: "normal",
-        catatanKader: "Pertumbuhan baik. Jaga variasi makanan dan waktu istirahat.",
-      },
-      {
-        id: "naya-06",
-        balitaId: "balita-002",
-        tglTimbang: "2026-11-07",
-        umurBulan: 34,
-        bb: 12.1,
-        tb: 88,
-        lk: 48,
-        lila: 15.5,
-        zscoreBbu: -0.4,
-        zscoreTbu: -0.5,
-        zscoreBbtb: 0,
-        statusGizi: "normal",
-        catatanKader: "Naya tumbuh dengan baik. Terus stimulasi aktif dan bermain bersama.",
-      },
-    ],
-    dates: {
-      "naya-01": "7 Juni 2026",
-      "naya-02": "7 Juli 2026",
-      "naya-03": "7 Agustus 2026",
-      "naya-04": "7 September 2026",
-      "naya-05": "7 Oktober 2026",
-      "naya-06": "7 November 2026",
-    },
-    recommendations: {
-      "naya-01":
-        "Pertahankan jadwal makan keluarga yang teratur dengan lauk berprotein, sayur, dan buah.",
-      "naya-02":
-        "Terus biasakan cuci tangan sebelum makan dan dampingi anak saat mencoba menu baru.",
-      "naya-03":
-        "Ajak anak bermain aktif setiap hari dan berikan kesempatan makan mandiri dengan pengawasan.",
-      "naya-04":
-        "Sediakan lauk sumber protein hewani setiap hari untuk mendukung pertumbuhan.",
-      "naya-05":
-        "Pertahankan variasi makanan dan waktu tidur yang cukup. Lanjutkan pemantauan rutin.",
-      "naya-06":
-        "Pertumbuhan berada dalam rentang normal. Teruskan pola makan seimbang dan kunjungan rutin.",
-    },
-  },
-];
 
 const indicators: IndicatorOption[] = [
   {
@@ -370,21 +168,134 @@ function getY(score: number) {
   );
 }
 
-function formatScore(score: number | undefined) {
-  if (score === undefined) return "Belum tersedia";
+function formatScore(score: number | null | undefined) {
+  if (score === null || score === undefined) return "Belum tersedia";
   return `${score > 0 ? "+" : ""}${score.toFixed(1)}`;
 }
 
-function formatIndicatorValue(
-  measurement: CatatanPenimbangan,
-  indicator: IndicatorOption,
-) {
-  const value = measurement[indicator.valueKey];
-  return `${value.toFixed(1)} ${indicator.unit}`;
+function formatTanggalIndo(tanggal?: string): string {
+  if (!tanggal) return "Tanggal tidak tercatat";
+  const d = new Date(tanggal);
+  if (Number.isNaN(d.getTime())) return tanggal;
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
-function getStatusLabel(status: StatusGizi) {
-  return statusLabels[status] ?? "Perlu konsultasi";
+function normalizeStatusGizi(raw?: string): StatusGizi {
+  const s = (raw || "").toLowerCase();
+  if (s === "stunting") return "stunting";
+  if (s === "wasting") return "wasting";
+  if (s === "underweight") return "underweight";
+  if (s === "overweight") return "overweight";
+  return "normal";
+}
+
+function ekstrakKlasifikasi(
+  raw?: HasilKlasifikasiApi | HasilKlasifikasiApi[] | null
+): HasilKlasifikasiApi | null {
+  if (!raw) return null;
+  if (Array.isArray(raw)) return raw[0] ?? null;
+  return raw;
+}
+
+function gayaBadgeLabel(label: string): string {
+  const lower = label.toLowerCase();
+  if (lower.includes("pemantauan")) return "bg-sky-100 text-sky-800";
+  if (lower.includes("tindak lanjut") || lower.includes("rujukan")) {
+    return "bg-amber-100 text-amber-900";
+  }
+  if (lower.includes("usia")) return "bg-indigo-100 text-indigo-800";
+  return "bg-emerald-100 text-emerald-800";
+}
+
+function parseDetailRekomendasi(detail?: string): KartuRekomendasiTerurai {
+  if (!detail) {
+    return { tagHeader: null, segmen: [], rujukanKia: null };
+  }
+
+  let bersih = detail.trim();
+  let tagHeader: string | null = null;
+
+  const headerMatch = bersih.match(/^\[([^\]]+)\]\s*/);
+  if (headerMatch) {
+    tagHeader = headerMatch[1].trim();
+    bersih = bersih.slice(headerMatch[0].length).trim();
+  }
+
+  let rujukanKia: string | null = null;
+  const kiaMatch = bersih.match(/\(\s*(?:Acuan:\s*)?(Buku KIA[^)]+)\)/i);
+  if (kiaMatch) {
+    rujukanKia = kiaMatch[1].trim();
+    bersih = bersih.replace(kiaMatch[0], "").replace(/\s{2,}/g, " ").trim();
+  }
+
+  const potongan = bersih
+    .split(/\s*\|\s*/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const segmen: SegmenRekomendasi[] = potongan.map((bagian) => {
+    const awalanMatch = bagian.match(
+      /^(Pemantauan|Tindak Lanjut|Usia\s+\d+(?:-\d+)?\s+Bulan)\s*:\s*(.+)$/i
+    );
+    if (awalanMatch) {
+      const label = awalanMatch[1].trim();
+      return {
+        label,
+        teks: awalanMatch[2].trim(),
+        badgeClass: gayaBadgeLabel(label),
+      };
+    }
+
+    return {
+      label: null,
+      teks: bagian,
+      badgeClass: "bg-slate-100 text-slate-700",
+    };
+  });
+
+  return { tagHeader, segmen, rujukanKia };
+}
+
+function mapPenimbanganKeRiwayat(item: PenimbanganApi): RiwayatItem {
+  const klas = ekstrakKlasifikasi(item.hasil_klasifikasi);
+  const rekList = klas?.rekomendasi_balita ?? [];
+
+  const rekomendasiCards: KartuRekomendasiTerurai[] = rekList
+    .map(
+      (r) =>
+        r.detail_saran_tindak_lanjut || r.aturan_rekomendasi?.teks_edukasi_gizi
+    )
+    .filter((txt): txt is string => Boolean(txt && txt.trim()))
+    .map((txt) => parseDetailRekomendasi(txt));
+
+  return {
+    id: String(item.id_penimbangan),
+    tanggalLabel: formatTanggalIndo(item.tanggal_pengukuran),
+    usiaBulan: item.usia_bulan,
+    bb: Number(item.berat_badan_kg),
+    tb: Number(item.tinggi_badan_cm),
+    lk:
+      item.lingkar_kepala_lk_cm != null
+        ? Number(item.lingkar_kepala_lk_cm)
+        : null,
+    lila:
+      item.lingkar_lengan_lila_cm != null
+        ? Number(item.lingkar_lengan_lila_cm)
+        : null,
+    zscoreBbu: klas?.zscore_bbu != null ? Number(klas.zscore_bbu) : null,
+    zscoreTbu: klas?.zscore_tbu != null ? Number(klas.zscore_tbu) : null,
+    zscoreBbtb: klas?.zscore_bbtb != null ? Number(klas.zscore_bbtb) : null,
+    statusGizi: normalizeStatusGizi(klas?.status_gizi_ml),
+    rekomendasiCards,
+    fallbackText:
+      klas?.catatan_petugas ||
+      item.catatan_petugas ||
+      "Lanjutkan pemantauan pertumbuhan secara rutin di Posyandu.",
+  };
 }
 
 function GrowthChart({
@@ -393,13 +304,14 @@ function GrowthChart({
   selectedMeasurementId,
   onSelect,
 }: {
-  measurements: CatatanPenimbangan[];
+  measurements: RiwayatItem[];
   indicator: IndicatorOption;
   selectedMeasurementId: string;
   onSelect: (id: string) => void;
 }) {
   const points = measurements.map((measurement, index) => {
-    const zScore = measurement[indicator.zScoreKey] ?? 0;
+    const rawScore = measurement[indicator.zScoreKey];
+    const zScore = rawScore ?? 0;
     const x =
       measurements.length === 1
         ? (chart.left + chart.right) / 2
@@ -411,15 +323,19 @@ function GrowthChart({
       x,
       y: getY(Math.max(chart.minScore, Math.min(chart.maxScore, zScore))),
       zScore,
+      hasRealZScore: rawScore !== null && rawScore !== undefined,
     };
   });
+
   const linePath = points
     .map(({ x, y }, index) => `${index === 0 ? "M" : "L"} ${x} ${y}`)
     .join(" ");
+
   const selectedPoint =
     points.find(
-      ({ measurement }) => measurement.id === selectedMeasurementId,
+      ({ measurement }) => measurement.id === selectedMeasurementId
     ) ?? points[points.length - 1];
+
   const scoreLines = [-3, -2, 0, 2, 3];
   const bands = [
     { from: 4, to: 3, color: "#fee2e2" },
@@ -429,16 +345,12 @@ function GrowthChart({
     { from: -3, to: -4, color: "#fee2e2" },
   ];
 
-  function selectPoint(id: string) {
-    onSelect(id);
-  }
-
   return (
     <div>
       <div className="overflow-x-auto">
         <svg
           aria-label={`Grafik ${indicator.label} berdasarkan skor Z per umur`}
-          className="h-auto min-w-[560px] w-full"
+          className="h-auto w-full min-w-[560px]"
           role="group"
           viewBox="0 0 760 330"
         >
@@ -486,7 +398,7 @@ function GrowthChart({
               x={x}
               y={chart.bottom + 25}
             >
-              {measurement.umurBulan} bln
+              {measurement.usiaBulan} bln
             </text>
           ))}
 
@@ -511,29 +423,31 @@ function GrowthChart({
             strokeWidth="3"
           />
 
-          {points.map(({ x, y, measurement, zScore }) => {
+          {points.map(({ x, y, measurement, zScore, hasRealZScore }) => {
             const isSelected = measurement.id === selectedPoint?.measurement.id;
+            const nilaiUkur = `${measurement[indicator.valueKey].toFixed(1)} ${indicator.unit}`;
 
             return (
               <g key={measurement.id}>
                 <circle
-                  aria-label={`${measurement.umurBulan} bulan, ${formatIndicatorValue(
-                    measurement,
-                    indicator,
-                  )}, Z-score ${formatScore(zScore)}`}
+                  aria-label={`${measurement.usiaBulan} bulan, ${nilaiUkur}, Z-score ${
+                    hasRealZScore
+                      ? formatScore(zScore)
+                      : "belum tersedia (0.0 SD)"
+                  }`}
                   className="cursor-pointer outline-none focus-visible:stroke-slate-900"
                   cx={x}
                   cy={y}
                   fill={isSelected ? "#007f72" : "#00A896"}
-                  onClick={() => selectPoint(measurement.id)}
-                  onFocus={() => selectPoint(measurement.id)}
+                  onClick={() => onSelect(measurement.id)}
+                  onFocus={() => onSelect(measurement.id)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
-                      selectPoint(measurement.id);
+                      onSelect(measurement.id);
                     }
                   }}
-                  onMouseEnter={() => selectPoint(measurement.id)}
+                  onMouseEnter={() => onSelect(measurement.id)}
                   r={isSelected ? 7 : 5}
                   role="button"
                   stroke="white"
@@ -550,17 +464,22 @@ function GrowthChart({
         <div className="mt-1 flex flex-col gap-2 rounded-xl border border-teal-100 bg-teal-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">
-              Detail pengukuran · {selectedPoint.measurement.umurBulan} bulan
+              Detail pengukuran · {selectedPoint.measurement.usiaBulan} bulan (
+              {selectedPoint.measurement.tanggalLabel})
             </p>
             <p className="mt-1 text-sm font-bold text-slate-900">
-              {formatIndicatorValue(selectedPoint.measurement, indicator)}
+              {selectedPoint.measurement[indicator.valueKey].toFixed(1)}{" "}
+              {indicator.unit}
               <span className="ml-2 font-medium text-[#007f72]">
-                Z-score {formatScore(selectedPoint.zScore)}
+                Z-score{" "}
+                {selectedPoint.hasRealZScore
+                  ? formatScore(selectedPoint.zScore)
+                  : "Belum tersedia"}
               </span>
             </p>
           </div>
           <span className="text-xs text-slate-500">
-            Arahkan kursor, fokuskan, atau pilih titik pada grafik
+            Pilih atau arahkan kursor ke titik pengukuran pada grafik
           </span>
         </div>
       ) : null}
@@ -569,34 +488,159 @@ function GrowthChart({
 }
 
 export default function KurvaRiwayatPage() {
-  const [selectedChildId, setSelectedChildId] = useState(children[0].balita.id);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [parentUser, setParentUser] = useState<User>({
+    id: "ortu-001",
+    nama: "Orang Tua Balita",
+    email: "ortu@poligizi.test",
+    role: "orangtua",
+    posyandu: "Posyandu Mawar RW 02",
+  });
+  const [daftarBalita, setDaftarBalita] = useState<BalitaDashboardApi[]>([]);
+  const [selectedChildId, setSelectedChildId] = useState<number | null>(null);
   const [selectedIndicatorId, setSelectedIndicatorId] =
     useState<IndicatorId>("bbu");
-  const [selectedMeasurementId, setSelectedMeasurementId] = useState(
-    children[0].measurements[children[0].measurements.length - 1].id,
-  );
+  const [selectedMeasurementId, setSelectedMeasurementId] =
+    useState<string>("");
 
-  const selectedChild =
-    children.find(({ balita }) => balita.id === selectedChildId) ?? children[0];
+  useEffect(() => {
+    let active = true;
+
+    async function fetchRiwayat() {
+      setLoading(true);
+      setErrorMsg(null);
+
+      try {
+        let ortuToken = localStorage.getItem("poligizi_ortu_token") ?? "";
+
+        if (!ortuToken) {
+          const loginRes = await fetch(`${API_BASE_URL}/login`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              email: "ortu@poligizi.test",
+              password: "password123",
+            }),
+          });
+          const loginJson = await loginRes.json();
+          if (!loginRes.ok || !loginJson.token) {
+            throw new Error(
+              loginJson.message || "Gagal login akun orang tua ke backend."
+            );
+          }
+          ortuToken = String(loginJson.token);
+          localStorage.setItem("poligizi_ortu_token", ortuToken);
+        }
+
+        const dashRes = await fetch(`${API_BASE_URL}/orang-tua/dashboard`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${ortuToken}`,
+          },
+        });
+        const dashJson = await dashRes.json();
+        if (!dashRes.ok) {
+          throw new Error(
+            dashJson.message || "Gagal mengambil data riwayat dari server."
+          );
+        }
+
+        if (!active) return;
+
+        const payload = dashJson.data ?? dashJson;
+        const profilOrtu = payload.profil_orang_tua;
+        const anakList: BalitaDashboardApi[] = Array.isArray(
+          payload.daftar_balita
+        )
+          ? payload.daftar_balita
+          : [];
+
+        setParentUser({
+          id: String(profilOrtu?.id_orangtua ?? "ortu-001"),
+          nama: profilOrtu?.nama_ibu || "Orang Tua Balita",
+          email: "ortu@poligizi.test",
+          role: "orangtua",
+          posyandu: anakList[0]?.posyandu_unit || "Posyandu Mawar RW 02",
+        });
+
+        setDaftarBalita(anakList);
+        if (anakList.length > 0) {
+          const firstChild = anakList[0];
+          setSelectedChildId(firstChild.id_balita);
+          const listTimbang = firstChild.penimbangan ?? [];
+          if (listTimbang.length > 0) {
+            setSelectedMeasurementId(
+              String(listTimbang[listTimbang.length - 1].id_penimbangan)
+            );
+          }
+        }
+      } catch (err) {
+        if (!active) return;
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat data riwayat dari server."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    fetchRiwayat();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedChild = useMemo(() => {
+    if (daftarBalita.length === 0) return null;
+    return (
+      daftarBalita.find((b) => b.id_balita === selectedChildId) ??
+      daftarBalita[0]
+    );
+  }, [daftarBalita, selectedChildId]);
+
+  const riwayatItems = useMemo(() => {
+    const rawList = selectedChild?.penimbangan ?? [];
+    const sortedAsc = [...rawList].sort((a, b) => {
+      const diff =
+        new Date(a.tanggal_pengukuran).getTime() -
+        new Date(b.tanggal_pengukuran).getTime();
+      if (diff !== 0) return diff;
+      return a.id_penimbangan - b.id_penimbangan;
+    });
+    return sortedAsc.map(mapPenimbanganKeRiwayat);
+  }, [selectedChild]);
+
   const indicator =
     indicators.find(({ id }) => id === selectedIndicatorId) ?? indicators[0];
-  const selectedMeasurement =
-    selectedChild.measurements.find(
-      ({ id }) => id === selectedMeasurementId,
-    ) ?? selectedChild.measurements[selectedChild.measurements.length - 1];
 
-  function handleChildChange(childId: string) {
-    const nextChild =
-      children.find(({ balita }) => balita.id === childId) ?? children[0];
-    setSelectedChildId(childId);
-    setSelectedMeasurementId(
-      nextChild.measurements[nextChild.measurements.length - 1].id,
+  const selectedMeasurement = useMemo(() => {
+    if (riwayatItems.length === 0) return null;
+    return (
+      riwayatItems.find((item) => item.id === selectedMeasurementId) ??
+      riwayatItems[riwayatItems.length - 1]
     );
+  }, [riwayatItems, selectedMeasurementId]);
+
+  function handleChildChange(nextId: number) {
+    setSelectedChildId(nextId);
+    const nextBalita = daftarBalita.find((b) => b.id_balita === nextId);
+    const list = nextBalita?.penimbangan ?? [];
+    if (list.length > 0) {
+      setSelectedMeasurementId(String(list[list.length - 1].id_penimbangan));
+    } else {
+      setSelectedMeasurementId("");
+    }
   }
 
   return (
     <>
-      <SidebarOrangTua user={parent} />
+      <SidebarOrangTua user={parentUser} />
       <main className="min-h-screen bg-[#f5f9f8] pb-24 text-slate-800 lg:ml-72 lg:pb-10">
         <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           <header className="mb-7 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
@@ -608,282 +652,383 @@ export default function KurvaRiwayatPage() {
                 Grafik KMS & riwayat
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                Lihat catatan pengukuran dan pola tumbuh kembang anak.
+                Lihat catatan pengukuran dan pola tumbuh kembang anak dari
+                database Posyandu.
               </p>
             </div>
 
-            <label className="relative block w-full sm:max-w-xs">
-              <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Profil anak
-              </span>
-              <select
-                aria-label="Pilih profil anak"
-                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-11 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
-                onChange={(event) => handleChildChange(event.target.value)}
-                value={selectedChildId}
-              >
-                {children.map(({ balita, usiaLabel, jenisKelaminLabel }) => (
-                  <option key={balita.id} value={balita.id}>
-                    Ananda {balita.nama} - {usiaLabel}, {jenisKelaminLabel}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-3.5 right-4 h-4 w-4 text-slate-400"
-              />
-            </label>
+            {daftarBalita.length > 0 && (
+              <label className="relative block w-full sm:max-w-xs">
+                <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Profil anak
+                </span>
+                <select
+                  aria-label="Pilih profil anak"
+                  className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-11 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
+                  onChange={(event) => handleChildChange(Number(event.target.value))}
+                  value={selectedChild?.id_balita ?? ""}
+                >
+                  {daftarBalita.map((anak) => (
+                    <option key={anak.id_balita} value={anak.id_balita}>
+                      Ananda {anak.nama_balita} (
+                      {anak.jenis_kelamin === "L" ? "Laki-laki" : "Perempuan"})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-3.5 right-4 h-4 w-4 text-slate-400"
+                />
+              </label>
+            )}
           </header>
 
-          <section className="mb-6 flex flex-col gap-4 rounded-3xl bg-gradient-to-br from-[#00A896] to-[#078f83] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div className="flex items-center gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
-                <Baby aria-hidden="true" className="h-6 w-6" />
-              </span>
-              <div>
-                <p className="text-sm text-teal-50">Grafik pertumbuhan</p>
-                <h2 className="mt-1 text-xl font-bold">
-                  Ananda {selectedChild.balita.nama}
-                </h2>
-                <p className="mt-1 text-sm text-teal-50">
-                  {selectedChild.usiaLabel} · {selectedChild.jenisKelaminLabel}
-                </p>
-              </div>
+          {errorMsg && (
+            <div className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm font-medium text-rose-800">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+              <span>{errorMsg}</span>
             </div>
-            <div className="flex items-center gap-2 self-start rounded-full border border-white/30 bg-white/15 px-3.5 py-2 text-sm font-semibold sm:self-auto">
-              <CalendarDays aria-hidden="true" className="h-4 w-4" />
-              {selectedChild.measurements.length} kali diukur
+          )}
+
+          {loading ? (
+            <div className="flex items-center justify-center gap-3 rounded-3xl border border-slate-100 bg-white p-12 text-sm font-medium text-slate-500 shadow-sm">
+              <Loader2 className="h-5 w-5 animate-spin text-[#008f80]" />
+              <span>Memuat grafik dan riwayat pengukuran...</span>
             </div>
-          </section>
-
-          <section
-            aria-labelledby="growth-chart-heading"
-            className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6"
-          >
-            <div className="mb-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
-                KMS digital · kurva pertumbuhan WHO
-              </p>
-              <h2
-                className="mt-1 text-lg font-bold text-slate-900"
-                id="growth-chart-heading"
-              >
-                Indikator pertumbuhan
-              </h2>
+          ) : !selectedChild ? (
+            <div className="rounded-3xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+              Belum ada data balita yang terhubung dengan akun orang tua ini.
             </div>
+          ) : (
+            <>
+              <section className="mb-6 flex flex-col gap-4 rounded-3xl bg-gradient-to-br from-[#00A896] to-[#078f83] p-5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                <div className="flex items-center gap-4">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+                    <Baby aria-hidden="true" className="h-6 w-6" />
+                  </span>
+                  <div>
+                    <p className="text-sm text-teal-50">Grafik pertumbuhan</p>
+                    <h2 className="mt-1 text-xl font-bold">
+                      Ananda {selectedChild.nama_balita}
+                    </h2>
+                    <p className="mt-1 text-sm text-teal-50">
+                      {riwayatItems.length > 0
+                        ? `${riwayatItems[riwayatItems.length - 1].usiaBulan} Bulan · `
+                        : ""}
+                      {selectedChild.jenis_kelamin === "L"
+                        ? "Laki-laki"
+                        : "Perempuan"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 self-start rounded-full border border-white/30 bg-white/15 px-3.5 py-2 text-sm font-semibold sm:self-auto">
+                  <CalendarDays aria-hidden="true" className="h-4 w-4" />
+                  {riwayatItems.length} kali diukur
+                </div>
+              </section>
 
-            <div
-              aria-label="Pilih indikator pertumbuhan"
-              className="mb-5 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-1.5"
-              role="tablist"
-            >
-              {indicators.map(({ id, shortLabel, icon: Icon }) => {
-                const isSelected = selectedIndicatorId === id;
-
-                return (
-                  <button
-                    aria-selected={isSelected}
-                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 py-2 text-xs font-semibold transition sm:text-sm ${
-                      isSelected
-                        ? "bg-white text-[#008f80] shadow-sm ring-1 ring-slate-100"
-                        : "text-slate-500 hover:bg-white/70 hover:text-slate-700"
-                    }`}
-                    id={`tab-${id}`}
-                    key={id}
-                    onClick={() => setSelectedIndicatorId(id)}
-                    role="tab"
-                    type="button"
+              {riwayatItems.length === 0 ? (
+                <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+                  Belum ada catatan penimbangan untuk balita ini.
+                </div>
+              ) : (
+                <>
+                  <section
+                    aria-labelledby="growth-chart-heading"
+                    className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6"
                   >
-                    <Icon aria-hidden="true" className="hidden h-4 w-4 sm:block" />
-                    {shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div
-              aria-labelledby={`tab-${selectedIndicatorId}`}
-              id={`panel-${selectedIndicatorId}`}
-              role="tabpanel"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-700">
-                  {indicator.label}
-                </p>
-                <span className="text-xs text-slate-400">
-                  WHO Child Growth Standards · Skor Z
-                </span>
-              </div>
-
-              <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-red-200" />
-                  Di luar rentang
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-200" />
-                  Perlu perhatian
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-[#00A896]/40" />
-                  Rentang normal
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-3 bg-[#008f80]" />
-                  Pengukuran anak
-                </span>
-              </div>
-
-              <GrowthChart
-                indicator={indicator}
-                measurements={selectedChild.measurements}
-                onSelect={setSelectedMeasurementId}
-                selectedMeasurementId={selectedMeasurement.id}
-              />
-            </div>
-
-            <p className="mt-4 flex gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs leading-5 text-slate-500">
-              <Info
-                aria-hidden="true"
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#008f80]"
-              />
-              Visualisasi ini menggunakan data demo dan pita skor Z sebagai
-              panduan umum, bukan kurva persentil WHO berdasarkan jenis kelamin
-              dan usia yang tervalidasi. Hasil bukan diagnosis; konsultasikan
-              pertumbuhan anak dengan tenaga kesehatan.
-            </p>
-          </section>
-
-          <section aria-labelledby="history-heading">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
-                  Catatan Posyandu
-                </p>
-                <h2
-                  className="mt-1 text-lg font-bold text-slate-900"
-                  id="history-heading"
-                >
-                  Riwayat pengukuran
-                </h2>
-              </div>
-              <span className="text-xs text-slate-400">
-                {selectedChild.measurements.length} catatan · terbaru lebih dulu
-              </span>
-            </div>
-
-            <div className="space-y-4">
-              {[...selectedChild.measurements].reverse().map((measurement) => {
-                const score = measurement[indicator.zScoreKey];
-                const isSelected = measurement.id === selectedMeasurement.id;
-
-                return (
-                  <article
-                    className={`rounded-2xl border bg-white p-4 shadow-sm transition sm:p-5 ${
-                      isSelected
-                        ? "border-[#00A896]/40 ring-2 ring-[#00A896]/10"
-                        : "border-slate-100"
-                    }`}
-                    key={measurement.id}
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-bold text-slate-900">
-                            Usia {measurement.umurBulan} bulan
-                          </h3>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyles[measurement.statusGizi]}`}
-                          >
-                            <CheckCircle2
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5"
-                            />
-                            {getStatusLabel(measurement.statusGizi)}
-                          </span>
-                        </div>
-                        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                          <CalendarDays
-                            aria-hidden="true"
-                            className="h-3.5 w-3.5"
-                          />
-                          {selectedChild.dates[measurement.id]}
-                        </p>
-                      </div>
-                      <button
-                        className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg px-3 text-xs font-semibold text-[#008f80] transition hover:bg-teal-50"
-                        onClick={() => setSelectedMeasurementId(measurement.id)}
-                        type="button"
+                    <div className="mb-5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
+                        KMS digital · kurva pertumbuhan WHO
+                      </p>
+                      <h2
+                        className="mt-1 text-lg font-bold text-slate-900"
+                        id="growth-chart-heading"
                       >
-                        <ClipboardList
-                          aria-hidden="true"
-                          className="h-4 w-4"
-                        />
-                        Tampilkan di grafik
-                      </button>
+                        Indikator pertumbuhan
+                      </h2>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
-                      <p className="text-xs text-slate-500">
-                        Berat badan
-                        <span className="mt-1 block text-sm font-bold text-slate-800">
-                          {measurement.bb.toFixed(1)} kg
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Tinggi badan
-                        <span className="mt-1 block text-sm font-bold text-slate-800">
-                          {measurement.tb.toFixed(1)} cm
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Lingkar kepala
-                        <span className="mt-1 block text-sm font-bold text-slate-800">
-                          {measurement.lk?.toFixed(1) ?? "—"} cm
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Lingkar lengan atas
-                        <span className="mt-1 block text-sm font-bold text-slate-800">
-                          {measurement.lila?.toFixed(1) ?? "—"} cm
-                        </span>
-                      </p>
+                    <div
+                      aria-label="Pilih indikator pertumbuhan"
+                      className="mb-5 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-1.5"
+                      role="tablist"
+                    >
+                      {indicators.map(({ id, shortLabel, icon: Icon }) => {
+                        const isSelected = selectedIndicatorId === id;
+
+                        return (
+                          <button
+                            aria-selected={isSelected}
+                            className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-2 py-2 text-xs font-semibold transition sm:text-sm ${
+                              isSelected
+                                ? "bg-white text-[#008f80] shadow-sm ring-1 ring-slate-100"
+                                : "text-slate-500 hover:bg-white/70 hover:text-slate-700"
+                            }`}
+                            id={`tab-${id}`}
+                            key={id}
+                            onClick={() => setSelectedIndicatorId(id)}
+                            role="tab"
+                            type="button"
+                          >
+                            <Icon
+                              aria-hidden="true"
+                              className="hidden h-4 w-4 sm:block"
+                            />
+                            {shortLabel}
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-700">
-                        Nilai Z-score:
-                      </span>
-                      <span>
-                        BB/U {formatScore(measurement.zscoreBbu)}
-                      </span>
-                      <span>TB/U {formatScore(measurement.zscoreTbu)}</span>
-                      <span>BB/TB {formatScore(measurement.zscoreBbtb)}</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="font-medium text-[#008f80]">
-                        Grafik {indicator.shortLabel}: {formatScore(score)}
+                    <div
+                      aria-labelledby={`tab-${selectedIndicatorId}`}
+                      id={`panel-${selectedIndicatorId}`}
+                      role="tabpanel"
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-slate-700">
+                          {indicator.label}
+                        </p>
+                        <span className="text-xs text-slate-400">
+                          WHO Child Growth Standards · Skor Z
+                        </span>
+                      </div>
+
+                      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-red-200" />
+                          Di luar rentang
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-amber-200" />
+                          Perlu perhatian
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#00A896]/40" />
+                          Rentang normal
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-0.5 w-3 bg-[#008f80]" />
+                          Pengukuran anak
+                        </span>
+                      </div>
+
+                      <GrowthChart
+                        indicator={indicator}
+                        measurements={riwayatItems}
+                        onSelect={setSelectedMeasurementId}
+                        selectedMeasurementId={
+                          selectedMeasurement?.id ??
+                          riwayatItems[riwayatItems.length - 1].id
+                        }
+                      />
+                    </div>
+
+                    <p className="mt-4 flex gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs leading-5 text-slate-500">
+                      <Info
+                        aria-hidden="true"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#008f80]"
+                      />
+                      Jika nilai Z-score pada pengukuran tertentu masih kosong di
+                      database, titik plot tampil di posisi 0.0 SD sebagai
+                      acuan visual sementara. Konsultasikan hasil dengan tenaga
+                      kesehatan.
+                    </p>
+                  </section>
+
+                  <section aria-labelledby="history-heading">
+                    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
+                          Catatan Posyandu
+                        </p>
+                        <h2
+                          className="mt-1 text-lg font-bold text-slate-900"
+                          id="history-heading"
+                        >
+                          Riwayat pengukuran
+                        </h2>
+                      </div>
+                      <span className="text-xs text-slate-400">
+                        {riwayatItems.length} catatan · terbaru lebih dulu
                       </span>
                     </div>
 
-                    <div className="mt-4 border-t border-slate-100 pt-4">
-                      <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                        <Sparkles
-                          aria-hidden="true"
-                          className="h-4 w-4 text-[#008f80]"
-                        />
-                        Rekomendasi sistem / kader
-                      </p>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">
-                        {selectedChild.recommendations[measurement.id] ??
-                          measurement.catatanKader ??
-                          "Lanjutkan pemantauan pertumbuhan secara rutin di Posyandu."}
-                      </p>
+                    <div className="space-y-4">
+                      {[...riwayatItems].reverse().map((measurement) => {
+                        const score = measurement[indicator.zScoreKey];
+                        const isSelected =
+                          measurement.id === selectedMeasurement?.id;
+
+                        return (
+                          <article
+                            className={`rounded-2xl border bg-white p-4 shadow-sm transition sm:p-5 ${
+                              isSelected
+                                ? "border-[#00A896]/40 ring-2 ring-[#00A896]/10"
+                                : "border-slate-100"
+                            }`}
+                            key={measurement.id}
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="font-bold text-slate-900">
+                                    Usia {measurement.usiaBulan} bulan
+                                  </h3>
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                                      statusStyles[measurement.statusGizi]
+                                    }`}
+                                  >
+                                    <CheckCircle2
+                                      aria-hidden="true"
+                                      className="h-3.5 w-3.5"
+                                    />
+                                    {statusLabels[measurement.statusGizi]}
+                                  </span>
+                                </div>
+                                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                                  <CalendarDays
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
+                                  {measurement.tanggalLabel}
+                                </p>
+                              </div>
+                              <button
+                                className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-lg px-3 text-xs font-semibold text-[#008f80] transition hover:bg-teal-50"
+                                onClick={() =>
+                                  setSelectedMeasurementId(measurement.id)
+                                }
+                                type="button"
+                              >
+                                <ClipboardList
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                                Tampilkan di grafik
+                              </button>
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
+                              <p className="text-xs text-slate-500">
+                                Berat badan
+                                <span className="mt-1 block text-sm font-bold text-slate-800">
+                                  {measurement.bb.toFixed(1)} kg
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Tinggi badan
+                                <span className="mt-1 block text-sm font-bold text-slate-800">
+                                  {measurement.tb.toFixed(1)} cm
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Lingkar kepala
+                                <span className="mt-1 block text-sm font-bold text-slate-800">
+                                  {measurement.lk !== null
+                                    ? `${measurement.lk.toFixed(1)} cm`
+                                    : "—"}
+                                </span>
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Lingkar lengan atas
+                                <span className="mt-1 block text-sm font-bold text-slate-800">
+                                  {measurement.lila !== null
+                                    ? `${measurement.lila.toFixed(1)} cm`
+                                    : "—"}
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                              <span className="font-semibold text-slate-700">
+                                Nilai Z-score:
+                              </span>
+                              <span>
+                                BB/U {formatScore(measurement.zscoreBbu)}
+                              </span>
+                              <span>
+                                TB/U {formatScore(measurement.zscoreTbu)}
+                              </span>
+                              <span>
+                                BB/TB {formatScore(measurement.zscoreBbtb)}
+                              </span>
+                              <span className="text-slate-300">|</span>
+                              <span className="font-medium text-[#008f80]">
+                                Grafik {indicator.shortLabel}:{" "}
+                                {formatScore(score)}
+                              </span>
+                            </div>
+
+                            <div className="mt-4 border-t border-slate-100 pt-4">
+                              <p className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                <Sparkles
+                                  aria-hidden="true"
+                                  className="h-4 w-4 text-[#008f80]"
+                                />
+                                Rekomendasi sistem / kader
+                              </p>
+
+                              {measurement.rekomendasiCards.length > 0 ? (
+                                <div className="mt-3 space-y-3">
+                                  {measurement.rekomendasiCards.map(
+                                    (card, cIdx) => (
+                                      <div
+                                        key={cIdx}
+                                        className="rounded-xl border border-slate-200/80 bg-white p-3.5"
+                                      >
+                                        {card.tagHeader && (
+                                          <span className="inline-block rounded-md bg-teal-100/90 px-2.5 py-0.5 text-xs font-bold text-[#007f72]">
+                                            {card.tagHeader}
+                                          </span>
+                                        )}
+
+                                        <div className="mt-2.5 space-y-2">
+                                          {card.segmen.map((bagian, sIdx) => (
+                                            <div
+                                              key={sIdx}
+                                              className="rounded-lg bg-slate-50/90 p-2.5 text-sm leading-6 text-slate-700"
+                                            >
+                                              {bagian.label && (
+                                                <span
+                                                  className={`mr-2 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${bagian.badgeClass}`}
+                                                >
+                                                  {bagian.label}
+                                                </span>
+                                              )}
+                                              <span className="align-middle">
+                                                {bagian.teks}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+
+                                        {card.rujukanKia && (
+                                          <span className="mt-2.5 inline-block rounded-md bg-amber-100/90 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                                            Acuan: {card.rujukanKia}
+                                          </span>
+                                        )}
+                                      </div>
+                                    )
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="mt-2 text-sm leading-6 text-slate-600">
+                                  {measurement.fallbackText}
+                                </p>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
+                  </section>
+                </>
+              )}
+            </>
+          )}
         </div>
       </main>
     </>

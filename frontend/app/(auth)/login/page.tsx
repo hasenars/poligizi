@@ -11,12 +11,16 @@ import {
   Eye,
   EyeOff,
   HeartPulse,
+  Loader2,
   LockKeyhole,
   Mail,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import type { RoleUser } from "@/types";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
 
 interface LoginRoleOption {
   role: RoleUser;
@@ -52,22 +56,98 @@ const dashboardPaths: Record<RoleUser, string> = {
   admin: "/admin/dashboard",
 };
 
+const tokenKeysByRole: Record<RoleUser, string> = {
+  orangtua: "poligizi_ortu_token",
+  kader: "poligizi_kader_token",
+  admin: "poligizi_admin_token",
+};
+
+function normalizeRole(rawRole?: string): RoleUser | null {
+  if (!rawRole) return null;
+  const cleaned = rawRole.toLowerCase().replace(/[\s_-]+/g, "");
+  if (cleaned === "orangtua" || cleaned === "ortu" || cleaned === "parent") {
+    return "orangtua";
+  }
+  if (cleaned === "kader") return "kader";
+  if (cleaned === "admin" || cleaned === "administrator") return "admin";
+  return null;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [selectedRole, setSelectedRole] = useState<RoleUser>("orangtua");
+  const [identity, setIdentity] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+
   const activeRole = roleOptions.find(({ role }) => role === selectedRole);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setLoginMessage(
-      "Autentikasi akun belum terhubung. Gunakan Demo Login untuk mencoba dashboard.",
-    );
-  }
+    setSubmitting(true);
+    setLoginMessage("");
+    setIsError(false);
 
-  function handleDemoLogin() {
-    router.push(dashboardPaths[selectedRole]);
+    try {
+      const res = await fetch(`${API_BASE_URL}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          email: identity.trim(),
+          password,
+          role: selectedRole,
+        }),
+      });
+
+      const data = await res.json();
+      const token =
+        data?.token ?? data?.access_token ?? data?.data?.token ?? null;
+
+      if (!res.ok || !token) {
+        setIsError(true);
+        setLoginMessage(
+          data?.message ||
+            "Email atau password tidak sesuai. Silakan periksa kembali."
+        );
+        return;
+      }
+
+      const userPayload = data?.user ?? data?.data?.user ?? data?.data ?? {};
+      const backendRole = normalizeRole(
+        userPayload?.role ?? userPayload?.nama_role ?? data?.role
+      );
+
+      if (backendRole && backendRole !== selectedRole) {
+        setIsError(true);
+        setLoginMessage(
+          `Akun ini terdaftar sebagai ${backendRole.toUpperCase()}, bukan ${selectedRole.toUpperCase()}. Pilih tab peran yang sesuai.`
+        );
+        return;
+      }
+
+      const resolvedRole = backendRole ?? selectedRole;
+      const tokenStr = String(token);
+
+      localStorage.setItem(tokenKeysByRole[resolvedRole], tokenStr);
+      localStorage.setItem("poligizi_auth_token", tokenStr);
+      localStorage.setItem("poligizi_active_role", resolvedRole);
+      localStorage.setItem("poligizi_user", JSON.stringify(userPayload));
+
+      router.push(dashboardPaths[resolvedRole]);
+    } catch {
+      setIsError(true);
+      setLoginMessage(
+        "Gagal terhubung ke server backend. Pastikan server Laravel aktif di port 8001."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -134,7 +214,7 @@ export default function LoginPage() {
                 Masuk ke akun Anda
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                Pilih peran untuk melanjutkan ke PoliGizi.
+                Pilih peran dan masukkan kredensial akun PoliGizi Anda.
               </p>
             </div>
 
@@ -154,6 +234,7 @@ export default function LoginPage() {
                     onClick={() => {
                       setSelectedRole(role);
                       setLoginMessage("");
+                      setIsError(false);
                     }}
                     className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl px-2 py-3 text-xs font-semibold transition sm:text-sm ${
                       isSelected
@@ -177,7 +258,7 @@ export default function LoginPage() {
                   className="mb-2 block text-sm font-medium text-slate-700"
                   htmlFor="identity"
                 >
-                  Email atau username
+                  Email akun
                 </label>
                 <div className="relative">
                   <Mail
@@ -189,9 +270,11 @@ export default function LoginPage() {
                     className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
                     id="identity"
                     name="identity"
+                    onChange={(e) => setIdentity(e.target.value)}
                     placeholder="nama@email.com"
                     required
                     type="text"
+                    value={identity}
                   />
                 </div>
               </div>
@@ -221,9 +304,11 @@ export default function LoginPage() {
                     className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-12 text-sm outline-none transition placeholder:text-slate-400 focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
                     id="password"
                     name="password"
+                    onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan password"
                     required
                     type={showPassword ? "text" : "password"}
+                    value={password}
                   />
                   <button
                     aria-label={
@@ -245,7 +330,11 @@ export default function LoginPage() {
               {loginMessage ? (
                 <p
                   aria-live="polite"
-                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-5 text-amber-800"
+                  className={`rounded-xl border px-4 py-3 text-sm leading-5 ${
+                    isError
+                      ? "border-rose-200 bg-rose-50 text-rose-800"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                  }`}
                   role="status"
                 >
                   {loginMessage}
@@ -253,31 +342,23 @@ export default function LoginPage() {
               ) : null}
 
               <button
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#008f80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896]"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#008f80] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896]"
+                disabled={submitting}
                 type="submit"
               >
-                Masuk
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memverifikasi akun...
+                  </>
+                ) : (
+                  <>
+                    Masuk
+                    <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                  </>
+                )}
               </button>
             </form>
-
-            <div className="my-6 flex items-center gap-3">
-              <span className="h-px flex-1 bg-slate-100" />
-              <span className="text-xs font-medium text-slate-400">
-                ATAU COBA DEMO
-              </span>
-              <span className="h-px flex-1 bg-slate-100" />
-            </div>
-
-            <button
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#00A896]/30 bg-[#00A896]/5 px-4 text-sm font-semibold text-[#007f72] transition hover:border-[#00A896]/50 hover:bg-[#00A896]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896]"
-              onClick={handleDemoLogin}
-              type="button"
-            >
-              <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-              Demo Login (Bypass)
-              <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4" />
-            </button>
 
             <p className="mt-7 text-center text-sm text-slate-500">
               Belum punya akun?{" "}
@@ -291,8 +372,7 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-400">
-            © 2026 PoliGizi · Mendampingi keluarga
-            Indonesia tumbuh sehat
+            © 2026 PoliGizi · Mendampingi keluarga Indonesia tumbuh sehat
           </p>
         </div>
       </section>
