@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
-  Bell,
   CheckCircle2,
   ClipboardCheck,
   Loader2,
@@ -19,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { SidebarKader } from "@/components/SidebarKader";
+import { NotificationBell } from "@/components/NotificationBell";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
@@ -137,7 +137,10 @@ export default function KaderPenimbanganPage() {
       setTanggalUkur((prev) => prev || new Date().toISOString().slice(0, 10));
 
       try {
-        let authToken: string = localStorage.getItem("poligizi_token") ?? "";
+        let authToken: string =
+          localStorage.getItem("poligizi_kader_token") ||
+          localStorage.getItem("poligizi_token") ||
+          "";
         let kaderId: number = Number(
           localStorage.getItem("poligizi_id_kader") || 0
         );
@@ -171,6 +174,7 @@ export default function KaderPenimbanganPage() {
           );
 
           localStorage.setItem("poligizi_token", authToken);
+          localStorage.setItem("poligizi_kader_token", authToken);
           localStorage.setItem("poligizi_id_kader", String(kaderId));
           localStorage.setItem("poligizi_nama_kader", namaKader);
         }
@@ -500,15 +504,10 @@ export default function KaderPenimbanganPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
-                aria-label="Notifikasi"
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
-                type="button"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-rose-500" />
-              </button>
-
+              <NotificationBell
+                role="kader"
+                unitFilter={balitaTerpilih?.posyandu_unit}
+              />
               <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
                 Kader Pengukur: {petugas}
               </span>

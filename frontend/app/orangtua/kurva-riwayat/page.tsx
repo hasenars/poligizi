@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import SidebarOrangTua from "@/components/SidebarOrangTua";
+import { NotificationBell } from "@/components/NotificationBell";
 import type { StatusGizi, User } from "@/types";
 
 const API_BASE_URL =
@@ -638,18 +639,46 @@ export default function KurvaRiwayatPage() {
     }
   }
 
+  const posyanduAktif =
+    selectedChild?.posyandu_unit || parentUser.posyandu || "Posyandu Mawar RW 02";
+
   return (
     <>
       <SidebarOrangTua user={parentUser} />
       <main className="min-h-screen bg-[#f5f9f8] pb-24 text-slate-800 lg:ml-72 lg:pb-10">
         <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <span className="font-semibold text-[#008f80]">
+                PoliGizi Orang Tua
+              </span>
+              <span>/</span>
+              <span>{posyanduAktif}</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">
+                Kurva &amp; Riwayat
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <NotificationBell
+                pageHref="/notifikasi?role=orangtua"
+                role="orangtua"
+                unitFilter={posyanduAktif}
+              />
+              <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                Orang Tua Balita
+              </span>
+            </div>
+          </div>
+
           <header className="mb-7 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="mb-1 text-sm font-medium text-[#008f80]">
                 Pantau pertumbuhan dari waktu ke waktu
               </p>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                Grafik KMS & riwayat
+                Grafik KMS &amp; riwayat
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 Lihat catatan pengukuran dan pola tumbuh kembang anak dari
@@ -665,7 +694,9 @@ export default function KurvaRiwayatPage() {
                 <select
                   aria-label="Pilih profil anak"
                   className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-11 text-sm font-medium text-slate-700 shadow-sm outline-none transition focus:border-[#00A896] focus:ring-4 focus:ring-[#00A896]/10"
-                  onChange={(event) => handleChildChange(Number(event.target.value))}
+                  onChange={(event) =>
+                    handleChildChange(Number(event.target.value))
+                  }
                   value={selectedChild?.id_balita ?? ""}
                 >
                   {daftarBalita.map((anak) => (

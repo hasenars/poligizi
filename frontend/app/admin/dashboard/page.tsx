@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Baby,
-  Bell,
   Building2,
   CheckCircle2,
   Plus,
@@ -16,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { SidebarAdmin } from "@/components/SidebarAdmin";
+import { NotificationBell } from "@/components/NotificationBell";
 import type { StatusGizi } from "@/types";
 
 const API_BASE_URL =
@@ -51,12 +51,16 @@ function normalizeStatusKey(raw?: string): StatusGizi | null {
 
 function getAuthToken(): string {
   if (typeof window === "undefined") return "";
-  return (
+  const adminToken =
     localStorage.getItem("poligizi_admin_token") ||
-    localStorage.getItem("poligizi_auth_token") ||
-    localStorage.getItem("poligizi_kader_token") ||
-    ""
-  );
+    localStorage.getItem("poligizi_nakes_token");
+  if (adminToken) return adminToken;
+
+  const activeRole = localStorage.getItem("poligizi_active_role");
+  if (activeRole === "admin" || activeRole === "nakes") {
+    return localStorage.getItem("poligizi_auth_token") || "";
+  }
+  return "";
 }
 
 export default function AdminDashboardPage() {
@@ -126,8 +130,8 @@ export default function AdminDashboardPage() {
         const listBalita = Array.isArray(balitaJson?.data)
           ? balitaJson.data
           : Array.isArray(balitaJson)
-          ? balitaJson
-          : [];
+            ? balitaJson
+            : [];
 
         for (const item of listBalita) {
           const unitName = String(
@@ -444,14 +448,10 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
-                aria-label="Notifikasi"
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-100 bg-slate-50 text-slate-600 transition hover:bg-slate-100"
-                type="button"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#00A896]" />
-              </button>
+              <NotificationBell
+                role="admin"
+                unitFilter={filterPosyandu === "Semua" ? undefined : filterPosyandu}
+              />
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>Nakes / Admin</span>
@@ -497,7 +497,6 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Kelola Unit Posyandu */}
           <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-xs sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>

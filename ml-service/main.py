@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 import joblib
 import numpy as np
@@ -6,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="PoliGizi ML Inference Service", version="1.0.0")
+app = FastAPI(title="PoliGizi ML Inference Service", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -30,7 +31,11 @@ all_models = {
     "Support Vector Machine": joblib.load(MODEL_DIR / "model_svm.pkl"),
 }
 
-with open(MODEL_DIR / "metrics_summary.json", "r", encoding="utf-8") as f:
+metrics_path = MODEL_DIR / "metrics_summary.json"
+metrics_alt_path = MODEL_DIR / "metrics_summary_2.json"
+selected_metrics_path = metrics_path if metrics_path.exists() else metrics_alt_path
+
+with open(selected_metrics_path, "r", encoding="utf-8") as f:
     metrics_summary = json.load(f)
 
 
@@ -42,7 +47,7 @@ class BalitaInput(BaseModel):
 
 
 def prepare_features(data: BalitaInput):
-    # Urutan fitur HARUS SAMA dengan Cell 3 Colab: ['umur_bulan', 'bb', 'tb', 'jk_encoded']
+    # Urutan fitur harus sama dengan saat training: ['umur_bulan', 'bb', 'tb', 'jk_encoded']
     jk_encoded = 0 if data.jenis_kelamin.upper() == "L" else 1
     X_raw = np.array(
         [[data.umur_bulan, data.bb_kg, data.tb_cm, jk_encoded]], dtype=float
@@ -58,21 +63,18 @@ def hitung_zscore_permenkes(data: BalitaInput):
     jk = data.jenis_kelamin.upper()
 
     if jk == "L":
-        # Aproksimasi kurva TB/U (PB/U) dan BB/U usia 0-60 bulan (Laki-laki)
         tb_med = 49.9 + (usia * 1.85) - (0.014 * (usia**2))
         tb_sd = max(1.8, 1.9 + (usia * 0.022))
 
         bb_med = 3.3 + (usia * 0.42) - (0.0028 * (usia**2))
         bb_sd = max(0.45, 0.48 + (usia * 0.028))
 
-        # Aproksimasi kurva BB/TB berdasarkan panjang/tinggi badan (cm)
         delta_tb = tb - 50.0
         bbtb_med = max(
             2.5, 3.3 + (delta_tb * 0.21) + (0.0012 * (delta_tb**2))
         )
         bbtb_sd = max(0.35, 0.42 + (delta_tb * 0.011))
     else:
-        # Aproksimasi kurva TB/U (PB/U) dan BB/U usia 0-60 bulan (Perempuan)
         tb_med = 49.1 + (usia * 1.82) - (0.014 * (usia**2))
         tb_sd = max(1.75, 1.85 + (usia * 0.022))
 
@@ -110,19 +112,23 @@ def get_metrics():
 def predict_best(data: BalitaInput):
     try:
         X_raw, _ = prepare_features(data)
+        start = time.perf_counter()
         pred_idx = best_model.predict(X_raw)[0]
+        inference_ms = round((time.perf_counter() - start) * 1000, 1)
+
         label = str(le_target.inverse_transform([pred_idx])[0])
 
         confidence = None
         if hasattr(best_model, "predict_proba"):
             proba = best_model.predict_proba(X_raw)[0]
-            confidence = round(float(np.max(proba)) * 100, 2)
+            confidence = round(float(np.max(proba)) * 100, 1)
 
         zscores = hitung_zscore_permenkes(data)
         return {
             "status": "success",
             "status_gizi_ml": label,
             "confidence_percent": confidence,
+            "inference_ms": inference_ms,
             "zscore_bbu": zscores["zscore_bbu"],
             "zscore_tbu": zscores["zscore_tbu"],
             "zscore_bbtb": zscores["zscore_bbtb"],
@@ -144,16 +150,20 @@ def simulate_all_models(data: BalitaInput):
                 if name in ["K-Nearest Neighbors", "Support Vector Machine"]
                 else X_raw
             )
+
+            start = time.perf_counter()
             pred_idx = model.predict(X_in)[0]
+            inference_ms = round((time.perf_counter() - start) * 1000, 1)
+
             label = str(le_target.inverse_transform([pred_idx])[0])
 
             confidence = None
             probabilities = {}
             if hasattr(model, "predict_proba"):
                 proba = model.predict_proba(X_in)[0]
-                confidence = round(float(np.max(proba)) * 100, 2)
+                confidence = round(float(np.max(proba)) * 100, 1)
                 probabilities = {
-                    str(cls): round(float(p) * 100, 2)
+                    str(cls): round(float(p) * 100, 1)
                     for cls, p in zip(le_target.classes_, proba)
                 }
 
@@ -162,6 +172,7 @@ def simulate_all_models(data: BalitaInput):
                     "model": name,
                     "prediksi_status_gizi": label,
                     "confidence_percent": confidence,
+                    "inference_ms": inference_ms,
                     "probabilities": probabilities,
                 }
             )

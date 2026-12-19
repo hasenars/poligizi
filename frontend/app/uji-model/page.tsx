@@ -51,12 +51,12 @@ interface ModelResult {
   name: string;
   shortName: string;
   predictedStatus: StatusGizi;
-  confidence: number;
+  confidence: number | null;
   metrics: {
-    accuracy: number;
-    precision: number;
-    recall: number;
-    f1Score: number;
+    accuracy: number | null;
+    precision: number | null;
+    recall: number | null;
+    f1Score: number | null;
   };
   inferenceMs: number;
   isRecommendedBest?: boolean;
@@ -73,6 +73,30 @@ interface PresetCase {
   badge: string;
   input: AnthropometryFormState;
 }
+
+interface SimulateApiItem {
+  model: string;
+  prediksi_status_gizi: string;
+  confidence_percent: number | null;
+  inference_ms?: number;
+}
+
+interface BenchmarkEntry {
+  Model?: string;
+  model?: string;
+  Accuracy?: number;
+  accuracy?: number;
+  Precision?: number;
+  precision?: number;
+  Recall?: number;
+  recall?: number;
+  "F1-Score"?: number;
+  f1_score?: number;
+  f1Score?: number;
+}
+
+const ML_API_URL =
+  process.env.NEXT_PUBLIC_ML_API_URL || "http://localhost:8000";
 
 const ALL_ALGORITHMS: AlgorithmKey[] = [
   "decision_tree",
@@ -104,6 +128,13 @@ const ALGORITHM_META: Record<
   },
 };
 
+const API_NAME_TO_KEY: Record<string, AlgorithmKey> = {
+  "Decision Tree": "decision_tree",
+  "Random Forest": "random_forest",
+  "K-Nearest Neighbors": "knn",
+  "Support Vector Machine": "svm",
+};
+
 const STATUS_LABELS: Record<StatusGizi, string> = {
   normal: "Normal (Gizi Baik)",
   stunting: "Stunting (Pendek / Sangat Pendek)",
@@ -111,6 +142,14 @@ const STATUS_LABELS: Record<StatusGizi, string> = {
   underweight: "Underweight (Berat Badan Kurang)",
   overweight: "Overweight (Gizi Lebih / Obesitas)",
 };
+
+const VALID_STATUSES: StatusGizi[] = [
+  "normal",
+  "stunting",
+  "wasting",
+  "underweight",
+  "overweight",
+];
 
 const PRESET_CASES: PresetCase[] = [
   {
@@ -211,113 +250,11 @@ function getAgeFeedingNote(ageMonths: number): string {
   return "Usia 24-59 bulan: makanan keluarga bervariasi 3x utama + 2x selingan sehat, batasi GGL, dan dukung aktivitas fisik rutin.";
 }
 
-function buildMockComparison(data: ParsedAnthropometry): {
-  models: ModelResult[];
-  recommendations: RecommendationPov;
-} {
-  const expectedHeight =
-    data.ageMonths <= 12
-      ? 50 + data.ageMonths * 2.1
-      : 75.4 + (data.ageMonths - 12) * 0.9;
-  const expectedWeight =
-    data.ageMonths <= 12
-      ? 3.2 + data.ageMonths * 0.55
-      : 9.8 + (data.ageMonths - 12) * 0.2;
-
-  const heightDiffRatio =
-    (data.heightCm - expectedHeight) / Math.max(expectedHeight, 1);
-  const weightDiffRatio =
-    (data.weightKg - expectedWeight) / Math.max(expectedWeight, 1);
-
-  let primaryStatus: StatusGizi = "normal";
-  let altStatus: StatusGizi = "normal";
-
-  if (heightDiffRatio <= -0.09 || (data.ageMonths >= 18 && data.heightCm < 76)) {
-    primaryStatus = "stunting";
-    altStatus = weightDiffRatio <= -0.14 ? "underweight" : "stunting";
-  } else if (data.lilaCm < 12.5 || weightDiffRatio <= -0.22) {
-    primaryStatus = "wasting";
-    altStatus = "underweight";
-  } else if (weightDiffRatio <= -0.13) {
-    primaryStatus = "underweight";
-    altStatus = "normal";
-  } else if (weightDiffRatio >= 0.22 || data.lilaCm >= 17.0) {
-    primaryStatus = "overweight";
-    altStatus = "normal";
-  }
-
-  const sensitivityBoost = Number(
-    (
-      ((data.ageMonths * 7 +
-        data.weightKg * 11 +
-        data.heightCm * 3 +
-        data.lilaCm * 13) %
-        5) *
-      0.4
-    ).toFixed(1),
-  );
-
-  const models: ModelResult[] = [
-    {
-      key: "decision_tree",
-      name: ALGORITHM_META.decision_tree.name,
-      shortName: ALGORITHM_META.decision_tree.shortName,
-      predictedStatus: primaryStatus,
-      confidence: Math.min(98.5, Number((83.8 + sensitivityBoost).toFixed(1))),
-      metrics: {
-        accuracy: 85.2,
-        precision: 84.8,
-        recall: 84.1,
-        f1Score: 84.4,
-      },
-      inferenceMs: 14,
-    },
-    {
-      key: "random_forest",
-      name: ALGORITHM_META.random_forest.name,
-      shortName: ALGORITHM_META.random_forest.shortName,
-      predictedStatus: primaryStatus,
-      confidence: Math.min(99.2, Number((91.6 + sensitivityBoost).toFixed(1))),
-      metrics: {
-        accuracy: 91.6,
-        precision: 91.4,
-        recall: 90.9,
-        f1Score: 91.1,
-      },
-      inferenceMs: 28,
-      isRecommendedBest: true,
-    },
-    {
-      key: "knn",
-      name: ALGORITHM_META.knn.name,
-      shortName: ALGORITHM_META.knn.shortName,
-      predictedStatus: altStatus,
-      confidence: Math.min(96.0, Number((80.5 + sensitivityBoost).toFixed(1))),
-      metrics: {
-        accuracy: 83.4,
-        precision: 82.9,
-        recall: 82.5,
-        f1Score: 82.7,
-      },
-      inferenceMs: 19,
-    },
-    {
-      key: "svm",
-      name: ALGORITHM_META.svm.name,
-      shortName: ALGORITHM_META.svm.shortName,
-      predictedStatus: primaryStatus,
-      confidence: Math.min(98.0, Number((87.9 + sensitivityBoost).toFixed(1))),
-      metrics: {
-        accuracy: 88.9,
-        precision: 88.5,
-        recall: 88.1,
-        f1Score: 88.3,
-      },
-      inferenceMs: 21,
-    },
-  ];
-
-  const ageNote = getAgeFeedingNote(data.ageMonths);
+function buildRecommendations(
+  status: StatusGizi,
+  ageMonths: number,
+): RecommendationPov {
+  const ageNote = getAgeFeedingNote(ageMonths);
 
   const recommendationsByStatus: Record<StatusGizi, RecommendationPov> = {
     normal: {
@@ -372,10 +309,35 @@ function buildMockComparison(data: ParsedAnthropometry): {
     },
   };
 
-  return {
-    models,
-    recommendations: recommendationsByStatus[primaryStatus],
-  };
+  return recommendationsByStatus[status];
+}
+
+function toPercentageOrNull(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return num <= 1 ? Number((num * 100).toFixed(1)) : Number(num.toFixed(1));
+}
+
+function formatMetricPercent(value: number | null): string {
+  return value === null ? "—" : `${value.toFixed(1)}%`;
+}
+
+function normalizeBenchmarkEntries(rawMetrics: unknown): BenchmarkEntry[] {
+  if (Array.isArray(rawMetrics)) {
+    return rawMetrics.filter(
+      (item): item is BenchmarkEntry => typeof item === "object" && item !== null,
+    );
+  }
+  if (rawMetrics && typeof rawMetrics === "object") {
+    return Object.entries(rawMetrics as Record<string, unknown>).map(
+      ([modelName, val]) => ({
+        Model: modelName,
+        ...(typeof val === "object" && val !== null ? (val as BenchmarkEntry) : {}),
+      }),
+    );
+  }
+  return [];
 }
 
 export default function UjiModelPage() {
@@ -384,13 +346,14 @@ export default function UjiModelPage() {
     useState<AlgorithmKey[]>(ALL_ALGORITHMS);
   const [activePov, setActivePov] = useState<PovTab>("orangtua");
   const [hasCompared, setHasCompared] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [results, setResults] = useState<ModelResult[]>([]);
   const [recommendations, setRecommendations] = useState<RecommendationPov>(
-    () => buildMockComparison(parseFormToNumbers(INITIAL_FORM)).recommendations,
+    () => buildRecommendations("normal", 18),
   );
   const [lastSimulatedAt, setLastSimulatedAt] = useState<string>("Belum dijalankan");
   const [statusNote, setStatusNote] = useState<string>(
-    "Atur parameter balita dan pilih algoritma, lalu klik Bandingkan 4 Algoritma untuk melihat hasil.",
+    'Atur parameter balita dan pilih algoritma, lalu klik "Bandingkan Algoritma" untuk memanggil ML Service.',
   );
 
   function toggleAlgorithm(key: AlgorithmKey) {
@@ -410,7 +373,7 @@ export default function UjiModelPage() {
     setFormState(preset.input);
     setHasCompared(false);
     setStatusNote(
-      `${preset.badge} (${preset.label}) dimuat ke input. Klik "Bandingkan 4 Algoritma" untuk memproses hasil.`,
+      `${preset.badge} (${preset.label}) dimuat ke input. Klik "Bandingkan Algoritma" untuk memproses hasil.`,
     );
   }
 
@@ -425,7 +388,7 @@ export default function UjiModelPage() {
     );
   }
 
-  function executeComparison() {
+  async function executeComparison() {
     const parsed = parseFormToNumbers(formState);
     setFormState({
       ageMonths: String(parsed.ageMonths),
@@ -438,22 +401,116 @@ export default function UjiModelPage() {
       birthLengthCm: String(parsed.birthLengthCm),
     });
 
-    const generated = buildMockComparison(parsed);
     const activeSet =
       selectedAlgorithms.length > 0 ? selectedAlgorithms : ALL_ALGORITHMS;
 
-    setResults(generated.models.filter((item) => activeSet.includes(item.key)));
-    setRecommendations(generated.recommendations);
-    setHasCompared(true);
-    setLastSimulatedAt(new Date().toLocaleTimeString("id-ID"));
-    setStatusNote(
-      `Hasil ditampilkan untuk ${activeSet.length} algoritma (${parsed.ageMonths} bln, BB ${parsed.weightKg} kg, TB ${parsed.heightCm} cm).`,
-    );
+    setIsLoading(true);
+    setStatusNote("Menjalankan inferensi model pada ML Service...");
+
+    try {
+      const response = await fetch(`${ML_API_URL}/simulate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          umur_bulan: Math.round(parsed.ageMonths),
+          jenis_kelamin: parsed.gender,
+          bb_kg: parsed.weightKg,
+          tb_cm: parsed.heightCm,
+        }),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        throw new Error(
+          errBody.detail || `HTTP ${response.status} dari ML Service`,
+        );
+      }
+
+      const data = await response.json();
+      const comparisons: SimulateApiItem[] = Array.isArray(data.comparisons)
+        ? data.comparisons
+        : [];
+      const metricsList = normalizeBenchmarkEntries(data.benchmark_metrics);
+
+      const mappedModels: ModelResult[] = comparisons
+        .map((item): ModelResult | null => {
+          const key = API_NAME_TO_KEY[item.model];
+          if (!key || !activeSet.includes(key)) return null;
+
+          const metricObj =
+            metricsList.find(
+              (m) =>
+                (m.Model || m.model || "").trim().toLowerCase() ===
+                item.model.trim().toLowerCase(),
+            ) || {};
+
+          const rawLabel = String(item.prediksi_status_gizi || "normal")
+            .trim()
+            .toLowerCase();
+          const predictedStatus: StatusGizi = VALID_STATUSES.includes(
+            rawLabel as StatusGizi,
+          )
+            ? (rawLabel as StatusGizi)
+            : "normal";
+
+          const confidenceValue =
+            item.confidence_percent === null || item.confidence_percent === undefined
+              ? null
+              : Number(item.confidence_percent);
+
+          return {
+            key,
+            name: ALGORITHM_META[key].name,
+            shortName: ALGORITHM_META[key].shortName,
+            predictedStatus,
+            confidence:
+              confidenceValue !== null && Number.isFinite(confidenceValue)
+                ? confidenceValue
+                : null,
+            metrics: {
+              accuracy: toPercentageOrNull(metricObj.Accuracy ?? metricObj.accuracy),
+              precision: toPercentageOrNull(
+                metricObj.Precision ?? metricObj.precision,
+              ),
+              recall: toPercentageOrNull(metricObj.Recall ?? metricObj.recall),
+              f1Score: toPercentageOrNull(
+                metricObj["F1-Score"] ?? metricObj.f1_score ?? metricObj.f1Score,
+              ),
+            },
+            inferenceMs: Number(item.inference_ms ?? 0),
+            isRecommendedBest: key === "random_forest",
+          };
+        })
+        .filter((item): item is ModelResult => item !== null);
+
+      const bestResult =
+        mappedModels.find((m) => m.key === "random_forest") || mappedModels[0];
+      const targetStatus: StatusGizi = bestResult
+        ? bestResult.predictedStatus
+        : "normal";
+
+      setResults(mappedModels);
+      setRecommendations(buildRecommendations(targetStatus, parsed.ageMonths));
+      setHasCompared(true);
+      setLastSimulatedAt(new Date().toLocaleTimeString("id-ID"));
+      setStatusNote(
+        `Hasil asli dari ML Service untuk ${mappedModels.length} algoritma (${Math.round(parsed.ageMonths)} bln, BB ${parsed.weightKg} kg, TB ${parsed.heightCm} cm).`,
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Gagal menghubungi ML Service";
+      setHasCompared(false);
+      setStatusNote(`Error: ${message}`);
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    executeComparison();
+    void executeComparison();
   }
 
   const activeRecList =
@@ -501,7 +558,6 @@ export default function UjiModelPage() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Info Konteks */}
         <section className="rounded-3xl border border-[#00A896]/20 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.2)] sm:p-6">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div className="space-y-1.5">
@@ -514,8 +570,9 @@ export default function UjiModelPage() {
               </h1>
               <p className="max-w-3xl text-xs leading-relaxed text-slate-600">
                 Uji coba perbandingan empat algoritma (Decision Tree, Random
-                Forest, KNN, dan SVM) secara langsung, sementara alur Kader dan
-                Admin tetap memakai satu model utama secara otomatis.
+                Forest, KNN, dan SVM) secara langsung menggunakan model ML
+                tersimpan, sementara alur Kader dan Admin tetap memakai model
+                utama secara otomatis.
               </p>
             </div>
             <div className="rounded-2xl bg-[#f5fbf9] px-4 py-3 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70 lg:max-w-xs">
@@ -526,7 +583,6 @@ export default function UjiModelPage() {
         </section>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Card Parameter Uji Balita */}
           <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -770,7 +826,6 @@ export default function UjiModelPage() {
             </div>
           </section>
 
-          {/* Card Pemilihan Algoritma Sebelum Proses */}
           <section className="space-y-4 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -837,20 +892,24 @@ export default function UjiModelPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-xs text-slate-500">
-                Terpilih: <span className="font-semibold text-slate-800">{selectedAlgorithms.length}</span> algoritma
+                Terpilih:{" "}
+                <span className="font-semibold text-slate-800">
+                  {selectedAlgorithms.length}
+                </span>{" "}
+                algoritma
               </p>
               <button
                 type="submit"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-6 text-xs font-semibold text-white shadow-sm transition hover:bg-[#008f80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896] sm:w-auto"
+                disabled={isLoading}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#00A896] px-6 text-xs font-semibold text-white shadow-sm transition hover:bg-[#008f80] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00A896] sm:w-auto"
               >
                 <Play aria-hidden="true" className="h-4 w-4" />
-                Bandingkan Algoritma
+                {isLoading ? "Memproses..." : "Bandingkan Algoritma"}
               </button>
             </div>
           </section>
         </form>
 
-        {/* Hasil Komparasi & Rekomendasi Hanya Muncul Setelah Tombol Diklik */}
         {hasCompared ? (
           <>
             <section className="space-y-5 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_16px_40px_-28px_rgba(15,76,70,0.18)] sm:p-6">
@@ -901,7 +960,10 @@ export default function UjiModelPage() {
                         {STATUS_LABELS[model.predictedStatus]}
                       </p>
                       <p className="mt-1 text-xs font-semibold text-[#008f80]">
-                        Confidence: {model.confidence.toFixed(1)}%
+                        Confidence:{" "}
+                        {model.confidence === null
+                          ? "N/A"
+                          : `${model.confidence.toFixed(1)}%`}
                       </p>
                     </div>
 
@@ -909,25 +971,25 @@ export default function UjiModelPage() {
                       <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
                         <dt className="text-slate-400">Accuracy</dt>
                         <dd className="font-semibold text-slate-800">
-                          {model.metrics.accuracy.toFixed(1)}%
+                          {formatMetricPercent(model.metrics.accuracy)}
                         </dd>
                       </div>
                       <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
                         <dt className="text-slate-400">Precision</dt>
                         <dd className="font-semibold text-slate-800">
-                          {model.metrics.precision.toFixed(1)}%
+                          {formatMetricPercent(model.metrics.precision)}
                         </dd>
                       </div>
                       <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
                         <dt className="text-slate-400">Recall</dt>
                         <dd className="font-semibold text-slate-800">
-                          {model.metrics.recall.toFixed(1)}%
+                          {formatMetricPercent(model.metrics.recall)}
                         </dd>
                       </div>
                       <div className="rounded-lg border border-slate-100 px-2.5 py-1.5">
                         <dt className="text-slate-400">F1-Score</dt>
                         <dd className="font-semibold text-slate-800">
-                          {model.metrics.f1Score.toFixed(1)}%
+                          {formatMetricPercent(model.metrics.f1Score)}
                         </dd>
                       </div>
                     </dl>

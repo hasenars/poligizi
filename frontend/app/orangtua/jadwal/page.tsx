@@ -19,6 +19,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import SidebarOrangTua from "@/components/SidebarOrangTua";
+import { NotificationBell } from "@/components/NotificationBell";
 import type { User } from "@/types";
 
 const API_BASE_URL =
@@ -42,6 +43,24 @@ interface BalitaDashboardApi {
   penimbangan?: PenimbanganApi[];
 }
 
+interface JadwalApi {
+  id_jadwal: number;
+  kode_jadwal: string;
+  posyandu_unit: string;
+  judul: string;
+  tanggal_kegiatan: string;
+  hari: string;
+  waktu: string;
+  lokasi: string;
+  alamat?: string;
+  petugas_kader: number;
+  target_balita: number;
+  status: "Terjadwal" | "Persiapan" | "Selesai";
+  catatan?: string;
+  layanan?: string[] | null;
+  persiapan?: string | null;
+}
+
 interface PosyanduSchedule {
   id: string;
   date: string;
@@ -52,7 +71,7 @@ interface PosyanduSchedule {
   address: string;
   services: string[];
   preparation: string;
-  status: "Mendatang" | "Terjadwal";
+  status: "Mendatang" | "Terjadwal" | "Persiapan" | "Selesai";
 }
 
 interface AttendanceRecord {
@@ -75,64 +94,32 @@ function formatTanggalIndo(tanggal?: string): string {
   });
 }
 
-function buildSchedulesForPosyandu(posyanduName: string): PosyanduSchedule[] {
-  const lokasiAlamat = "Kelurahan Padangsari, Kecamatan Banyumanik, Semarang";
-  return [
-    {
-      id: "jadwal-1",
-      date: "20 Desember 2026",
-      weekday: "Minggu",
-      time: "08.00–11.00 WIB",
-      title: "Penimbangan Bulanan & Pemantauan Gizi",
-      location: posyanduName,
-      address: lokasiAlamat,
-      services: [
-        "Penimbangan berat badan",
-        "Pengukuran tinggi/panjang badan",
-        "Pengukuran lingkar kepala & LiLA",
-        "Konseling gizi & MPASI/makanan keluarga",
-      ],
-      preparation:
-        "Bawa Buku KIA dan pastikan anak dalam kondisi nyaman sebelum pengukuran.",
-      status: "Mendatang",
-    },
-    {
-      id: "jadwal-2",
-      date: "17 Januari 2027",
-      weekday: "Minggu",
-      time: "08.00–11.00 WIB",
-      title: "Penimbangan Bulanan & Evaluasi Kurva Pertumbuhan",
-      location: posyanduName,
-      address: lokasiAlamat,
-      services: [
-        "Penimbangan berat badan",
-        "Pengukuran tinggi/panjang badan",
-        "Pengukuran lingkar kepala & LiLA",
-        "Konseling gizi & tindak lanjut",
-      ],
-      preparation:
-        "Bawa Buku KIA dan siapkan catatan pola makan harian anak di rumah.",
-      status: "Mendatang",
-    },
-    {
-      id: "jadwal-3",
-      date: "21 Februari 2027",
-      weekday: "Minggu",
-      time: "08.00–11.00 WIB",
-      title: "Penimbangan Bulanan & Bulan Kapsul Vitamin A",
-      location: posyanduName,
-      address: lokasiAlamat,
-      services: [
-        "Penimbangan berat badan",
-        "Pengukuran tinggi/panjang badan",
-        "Pemberian kapsul Vitamin A sesuai usia",
-        "Konseling gizi",
-      ],
-      preparation:
-        "Bawa Buku KIA dan informasikan kepada kader jika anak sedang sakit atau demam.",
-      status: "Mendatang",
-    },
-  ];
+function mapJadwalToCard(item: JadwalApi): PosyanduSchedule {
+  const services =
+    Array.isArray(item.layanan) && item.layanan.length > 0
+      ? item.layanan
+      : [
+          "Penimbangan berat badan",
+          "Pengukuran tinggi/panjang badan",
+          "Pengukuran lingkar kepala & LiLA",
+          "Konseling gizi & MPASI/makanan keluarga",
+        ];
+
+  return {
+    id: String(item.id_jadwal),
+    date: formatTanggalIndo(item.tanggal_kegiatan),
+    weekday: item.hari || "Jadwal",
+    time: item.waktu,
+    title: item.judul,
+    location: item.lokasi || item.posyandu_unit,
+    address:
+      item.alamat || "Kelurahan Padangsari, Kecamatan Banyumanik, Semarang",
+    services,
+    preparation:
+      item.persiapan ||
+      "Bawa Buku KIA dan pastikan anak dalam kondisi nyaman sebelum pengukuran.",
+    status: item.status === "Terjadwal" ? "Mendatang" : item.status,
+  };
 }
 
 function ScheduleCard({ schedule }: { schedule: PosyanduSchedule }) {
@@ -217,6 +204,7 @@ export default function JadwalOrangTuaPage() {
   });
   const [daftarBalita, setDaftarBalita] = useState<BalitaDashboardApi[]>([]);
   const [selectedChildId, setSelectedChildId] = useState<number | null>(null);
+  const [jadwalApi, setJadwalApi] = useState<JadwalApi[]>([]);
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isReminderSet, setIsReminderSet] = useState(false);
 
@@ -228,40 +216,33 @@ export default function JadwalOrangTuaPage() {
       setErrorMsg(null);
 
       try {
-        let ortuToken = localStorage.getItem("poligizi_ortu_token") ?? "";
-
+        const ortuToken = localStorage.getItem("poligizi_ortu_token") ?? "";
         if (!ortuToken) {
-          const loginRes = await fetch(`${API_BASE_URL}/login`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify({
-              email: "ortu@poligizi.test",
-              password: "password123",
-            }),
-          });
-          const loginJson = await loginRes.json();
-          if (!loginRes.ok || !loginJson.token) {
-            throw new Error(
-              loginJson.message || "Gagal login akun orang tua ke backend."
-            );
-          }
-          ortuToken = String(loginJson.token);
-          localStorage.setItem("poligizi_ortu_token", ortuToken);
+          window.location.href = "/login";
+          return;
         }
 
-        const dashRes = await fetch(`${API_BASE_URL}/orang-tua/dashboard`, {
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${ortuToken}`,
-          },
-        });
+        const headers = {
+          Accept: "application/json",
+          Authorization: `Bearer ${ortuToken}`,
+        };
+
+        const [dashRes, jadwalRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/orang-tua/dashboard`, { headers }),
+          fetch(`${API_BASE_URL}/jadwal-posyandu`, { headers }),
+        ]);
+
         const dashJson = await dashRes.json();
         if (!dashRes.ok) {
           throw new Error(
-            dashJson.message || "Gagal mengambil data jadwal dari server."
+            dashJson.message || "Gagal mengambil data profil dari server."
+          );
+        }
+
+        const jadwalJson = await jadwalRes.json();
+        if (!jadwalRes.ok) {
+          throw new Error(
+            jadwalJson.message || "Gagal mengambil jadwal Posyandu dari server."
           );
         }
 
@@ -287,6 +268,8 @@ export default function JadwalOrangTuaPage() {
         if (anakList.length > 0) {
           setSelectedChildId(anakList[0].id_balita);
         }
+
+        setJadwalApi(Array.isArray(jadwalJson.data) ? jadwalJson.data : []);
       } catch (err) {
         if (!active) return;
         setErrorMsg(
@@ -316,10 +299,13 @@ export default function JadwalOrangTuaPage() {
   const posyanduName =
     selectedChild?.posyandu_unit || parentUser.posyandu || "Posyandu Mawar RW 02";
 
-  const schedules = useMemo(
-    () => buildSchedulesForPosyandu(posyanduName),
-    [posyanduName]
-  );
+  const schedules = useMemo(() => {
+    const filtered = jadwalApi.filter(
+      (j) => j.posyandu_unit.toLowerCase() === posyanduName.toLowerCase()
+    );
+    const source = filtered.length > 0 ? filtered : jadwalApi;
+    return source.map(mapJadwalToCard);
+  }, [jadwalApi, posyanduName]);
 
   const attendanceHistory: AttendanceRecord[] = useMemo(() => {
     const raw = selectedChild?.penimbangan ?? [];
@@ -342,7 +328,7 @@ export default function JadwalOrangTuaPage() {
       }));
   }, [selectedChild, posyanduName]);
 
-  const featuredSchedule = schedules[0];
+  const featuredSchedule = schedules[0] ?? null;
   const upcomingSchedules = schedules.slice(1);
 
   return (
@@ -350,13 +336,38 @@ export default function JadwalOrangTuaPage() {
       <SidebarOrangTua user={parentUser} />
       <main className="min-h-screen bg-[#f5f9f8] pb-24 text-slate-800 lg:ml-72 lg:pb-10">
         <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
+              <span className="font-semibold text-[#008f80]">
+                PoliGizi Orang Tua
+              </span>
+              <span>/</span>
+              <span>{posyanduName}</span>
+              <span>/</span>
+              <span className="font-semibold text-slate-700">
+                Jadwal Posyandu
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <NotificationBell
+                pageHref="/notifikasi?role=orangtua"
+                role="orangtua"
+                unitFilter={posyanduName}
+              />
+              <span className="rounded-full bg-[#00A896]/10 px-3 py-1 text-xs font-semibold text-[#008f80]">
+                Orang Tua Balita
+              </span>
+            </div>
+          </div>
+
           <header className="mb-7 flex flex-col gap-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="mb-1 text-sm font-medium text-[#008f80]">
                 {posyanduName} · Padangsari, Banyumanik
               </p>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                Jadwal & kegiatan Posyandu
+                Jadwal &amp; kegiatan Posyandu
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 Atur kunjungan dan lihat riwayat kehadiran balita di Posyandu.
@@ -444,130 +455,151 @@ export default function JadwalOrangTuaPage() {
 
               {activeTab === "upcoming" ? (
                 <div aria-label="Jadwal mendatang" role="tabpanel">
-                  <section className="mb-7 overflow-hidden rounded-3xl bg-gradient-to-br from-[#00A896] to-[#078f83] p-5 text-white shadow-sm sm:p-7">
-                    <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-                      <div className="max-w-2xl">
-                        <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 text-xs font-semibold">
-                          <CalendarCheck
-                            aria-hidden="true"
-                            className="h-4 w-4"
-                          />
-                          Jadwal terdekat ·{" "}
-                          {selectedChild?.nama_balita || "Balita"}
-                        </span>
-                        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                          {featuredSchedule.title}
-                        </h2>
-                        <p className="mt-2 text-sm text-teal-50 sm:text-base">
-                          {featuredSchedule.weekday}, {featuredSchedule.date} ·{" "}
-                          {featuredSchedule.time}
-                        </p>
+                  {!featuredSchedule ? (
+                    <div className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+                      Belum ada jadwal Posyandu yang terdaftar di database untuk{" "}
+                      {posyanduName}.
+                    </div>
+                  ) : (
+                    <>
+                      <section className="mb-7 overflow-hidden rounded-3xl bg-gradient-to-br from-[#00A896] to-[#078f83] p-5 text-white shadow-sm sm:p-7">
+                        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                          <div className="max-w-2xl">
+                            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 text-xs font-semibold">
+                              <CalendarCheck
+                                aria-hidden="true"
+                                className="h-4 w-4"
+                              />
+                              Jadwal terdekat ·{" "}
+                              {selectedChild?.nama_balita || "Balita"}
+                            </span>
+                            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                              {featuredSchedule.title}
+                            </h2>
+                            <p className="mt-2 text-sm text-teal-50 sm:text-base">
+                              {featuredSchedule.weekday}, {featuredSchedule.date}{" "}
+                              · {featuredSchedule.time}
+                            </p>
 
-                        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/20 bg-white/10 p-4">
-                          <MapPin
-                            aria-hidden="true"
-                            className="mt-0.5 h-5 w-5 shrink-0 text-teal-100"
-                          />
-                          <div>
-                            <p className="font-semibold">
-                              {featuredSchedule.location}
+                            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-white/20 bg-white/10 p-4">
+                              <MapPin
+                                aria-hidden="true"
+                                className="mt-0.5 h-5 w-5 shrink-0 text-teal-100"
+                              />
+                              <div>
+                                <p className="font-semibold">
+                                  {featuredSchedule.location}
+                                </p>
+                                <p className="mt-1 text-sm leading-5 text-teal-50">
+                                  {featuredSchedule.address}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="mt-5 flex flex-wrap gap-2">
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
+                                <Scale
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5"
+                                />
+                                Penimbangan Bulanan
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
+                                <Syringe
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5"
+                                />
+                                Konseling Gizi
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
+                                <CalendarCheck
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5"
+                                />
+                                Pemantauan Kurva
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex w-full flex-col gap-3 rounded-2xl border border-white/20 bg-white/10 p-4 lg:max-w-xs">
+                            <p className="text-sm font-semibold">
+                              Siapkan kunjungan Anda
                             </p>
-                            <p className="mt-1 text-sm leading-5 text-teal-50">
-                              {featuredSchedule.address}
-                            </p>
+                            <button
+                              aria-pressed={isConfirmed}
+                              className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                                isConfirmed
+                                  ? "bg-white/20 text-white hover:bg-white/25"
+                                  : "bg-white text-[#007f72] hover:bg-teal-50"
+                              }`}
+                              onClick={() => setIsConfirmed((prev) => !prev)}
+                              type="button"
+                            >
+                              {isConfirmed ? (
+                                <Check
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                              ) : (
+                                <CalendarCheck
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                              )}
+                              {isConfirmed
+                                ? "Kehadiran dikonfirmasi"
+                                : "Konfirmasi Hadir"}
+                            </button>
+                            <button
+                              aria-pressed={isReminderSet}
+                              className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/35 px-4 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                              onClick={() => setIsReminderSet((prev) => !prev)}
+                              type="button"
+                            >
+                              {isReminderSet ? (
+                                <BellRing
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                              ) : (
+                                <Bell aria-hidden="true" className="h-4 w-4" />
+                              )}
+                              {isReminderSet
+                                ? "Pengingat dipasang"
+                                : "Pasang Pengingat"}
+                            </button>
                           </div>
                         </div>
+                      </section>
 
-                        <div className="mt-5 flex flex-wrap gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
-                            <Scale aria-hidden="true" className="h-3.5 w-3.5" />
-                            Penimbangan Bulanan
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
-                            <Syringe
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5"
-                            />
-                            Konseling Gizi
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium">
-                            <CalendarCheck
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5"
-                            />
-                            Pemantauan Kurva
+                      <section aria-labelledby="schedule-list-heading">
+                        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
+                              Catat tanggalnya
+                            </p>
+                            <h2
+                              className="mt-1 text-lg font-bold text-slate-900"
+                              id="schedule-list-heading"
+                            >
+                              Jadwal kegiatan berikutnya
+                            </h2>
+                          </div>
+                          <span className="text-xs text-slate-400">
+                            {schedules.length} jadwal tersedia
                           </span>
                         </div>
-                      </div>
-
-                      <div className="flex w-full flex-col gap-3 rounded-2xl border border-white/20 bg-white/10 p-4 lg:max-w-xs">
-                        <p className="text-sm font-semibold">
-                          Siapkan kunjungan Anda
-                        </p>
-                        <button
-                          aria-pressed={isConfirmed}
-                          className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                            isConfirmed
-                              ? "bg-white/20 text-white hover:bg-white/25"
-                              : "bg-white text-[#007f72] hover:bg-teal-50"
-                          }`}
-                          onClick={() => setIsConfirmed((prev) => !prev)}
-                          type="button"
-                        >
-                          {isConfirmed ? (
-                            <Check aria-hidden="true" className="h-4 w-4" />
-                          ) : (
-                            <CalendarCheck
-                              aria-hidden="true"
-                              className="h-4 w-4"
+                        <div className="space-y-4">
+                          {upcomingSchedules.map((schedule) => (
+                            <ScheduleCard
+                              key={schedule.id}
+                              schedule={schedule}
                             />
-                          )}
-                          {isConfirmed
-                            ? "Kehadiran dikonfirmasi"
-                            : "Konfirmasi Hadir"}
-                        </button>
-                        <button
-                          aria-pressed={isReminderSet}
-                          className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/35 px-4 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                          onClick={() => setIsReminderSet((prev) => !prev)}
-                          type="button"
-                        >
-                          {isReminderSet ? (
-                            <BellRing aria-hidden="true" className="h-4 w-4" />
-                          ) : (
-                            <Bell aria-hidden="true" className="h-4 w-4" />
-                          )}
-                          {isReminderSet
-                            ? "Pengingat dipasang"
-                            : "Pasang Pengingat"}
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-
-                  <section aria-labelledby="schedule-list-heading">
-                    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-[#008f80]">
-                          Catat tanggalnya
-                        </p>
-                        <h2
-                          className="mt-1 text-lg font-bold text-slate-900"
-                          id="schedule-list-heading"
-                        >
-                          Jadwal kegiatan berikutnya
-                        </h2>
-                      </div>
-                      <span className="text-xs text-slate-400">
-                        {schedules.length} jadwal tersedia
-                      </span>
-                    </div>
-                    <div className="space-y-4">
-                      {upcomingSchedules.map((schedule) => (
-                        <ScheduleCard key={schedule.id} schedule={schedule} />
-                      ))}
-                    </div>
-                  </section>
+                          ))}
+                        </div>
+                      </section>
+                    </>
+                  )}
                 </div>
               ) : (
                 <section
