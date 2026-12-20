@@ -179,6 +179,12 @@ function mapBalitaRow(item: BalitaApiRecord): DataBalitaItem {
   };
 }
 
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? "");
+  const escaped = str.replace(/"/g, '""');
+  return `"${escaped}"`;
+}
+
 function BadgeStatusGizi({ status }: { status: StatusGiziBalita }) {
   switch (status) {
     case "Normal Gizi Baik":
@@ -472,20 +478,23 @@ function KaderDataBalitaContent() {
     ];
     const baris = hasilFilter.map((item) =>
       [
-        item.id,
-        `"${item.nama}"`,
-        item.jenisKelamin,
-        item.usiaBulan,
-        `"${item.namaOrangTua}"`,
-        `"${item.posyandu}"`,
-        `"${item.tanggalUkur}"`,
-        item.bbKg,
-        item.tbCm,
-        item.lilaCm,
-        `"${item.status}"`,
-      ].join(",")
+        escapeCsvCell(item.id),
+        escapeCsvCell(item.nama),
+        escapeCsvCell(item.jenisKelamin),
+        escapeCsvCell(item.usiaBulan),
+        escapeCsvCell(item.namaOrangTua),
+        escapeCsvCell(item.posyandu),
+        escapeCsvCell(item.tanggalUkur),
+        escapeCsvCell(item.bbKg.toFixed(2)),
+        escapeCsvCell(item.tbCm.toFixed(1)),
+        escapeCsvCell(item.lilaCm.toFixed(1)),
+        escapeCsvCell(item.status),
+      ].join(";")
     );
-    const blob = new Blob([[header.join(","), ...baris].join("\n")], {
+    const csvContent =
+      "\uFEFF" +
+      [header.map(escapeCsvCell).join(";"), ...baris].join("\r\n");
+    const blob = new Blob([csvContent], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);

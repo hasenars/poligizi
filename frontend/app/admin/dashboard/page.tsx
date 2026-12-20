@@ -21,7 +21,7 @@ import type { StatusGizi } from "@/types";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api";
 
-const DEFAULT_POSYANDU = [
+const FALLBACK_POSYANDU = [
   "Posyandu Mawar RW 02",
   "Posyandu Melati RW 01",
   "Posyandu Anggrek RW 03",
@@ -65,8 +65,7 @@ function getAuthToken(): string {
 
 export default function AdminDashboardPage() {
   const [filterPosyandu, setFilterPosyandu] = useState<string>("Semua");
-  const [masterPosyandu, setMasterPosyandu] =
-    useState<string[]>(DEFAULT_POSYANDU);
+  const [masterPosyandu, setMasterPosyandu] = useState<string[]>([]);
   const [showFormTambah, setShowFormTambah] = useState<boolean>(false);
   const [namaPosyanduBaru, setNamaPosyanduBaru] = useState<string>("");
   const [savingPosyandu, setSavingPosyandu] = useState<boolean>(false);
@@ -76,10 +75,6 @@ export default function AdminDashboardPage() {
   } | null>(null);
 
   const [dataPosyandu, setDataPosyandu] = useState<RekapPosyandu[]>([]);
-  const [apiSebaran, setApiSebaran] = useState<Record<string, number> | null>(
-    null
-  );
-  const [totalBalitaApi, setTotalBalitaApi] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   const loadAdminDashboard = useCallback(async () => {
@@ -97,18 +92,13 @@ export default function AdminDashboardPage() {
         fetch(`${API_BASE_URL}/admin/posyandu`, { headers }),
       ]);
 
-      let unitsList = [...DEFAULT_POSYANDU];
+      let unitsList: string[] = [];
       if (posyanduRes.status === "fulfilled" && posyanduRes.value.ok) {
         const pJson = await posyanduRes.value.json();
         if (Array.isArray(pJson?.data)) {
-          unitsList = Array.from(
-            new Set([
-              ...DEFAULT_POSYANDU,
-              ...pJson.data
-                .map((u: unknown) => String(u).trim())
-                .filter(Boolean),
-            ])
-          );
+          unitsList = pJson.data
+            .map((u: unknown) => String(u).trim())
+            .filter(Boolean);
         }
       }
 
@@ -186,14 +176,6 @@ export default function AdminDashboardPage() {
         const dashJson = await dashRes.value.json();
         const d = dashJson?.data || {};
 
-        if (typeof d.total_balita === "number") {
-          setTotalBalitaApi(d.total_balita);
-        }
-
-        if (d.sebaran_status_gizi && typeof d.sebaran_status_gizi === "object") {
-          setApiSebaran(d.sebaran_status_gizi);
-        }
-
         if (Array.isArray(d.rekap_posyandu) && d.rekap_posyandu.length > 0) {
           for (const r of d.rekap_posyandu) {
             const name = String(r.posyandu || r.posyandu_unit || "").trim();
@@ -214,7 +196,28 @@ export default function AdminDashboardPage() {
         }
       }
 
-      setMasterPosyandu(Array.from(new Set(unitsList)));
+      const finalUnits =
+        unitsList.length > 0
+          ? Array.from(new Set(unitsList))
+          : rekapMap.size > 0
+            ? Array.from(rekapMap.keys())
+            : FALLBACK_POSYANDU;
+
+      for (const unit of finalUnits) {
+        if (!rekapMap.has(unit)) {
+          rekapMap.set(unit, {
+            posyandu: unit,
+            totalBalita: 0,
+            normal: 0,
+            stunting: 0,
+            wasting: 0,
+            underweight: 0,
+            overweight: 0,
+          });
+        }
+      }
+
+      setMasterPosyandu(finalUnits);
       setDataPosyandu(Array.from(rekapMap.values()));
     } finally {
       setLoading(false);
@@ -291,19 +294,8 @@ export default function AdminDashboardPage() {
   }, [dataPosyandu, filterPosyandu]);
 
   const totalBalita = useMemo(() => {
-    const sumFromPosyandu = posyanduTampil.reduce(
-      (acc, item) => acc + item.totalBalita,
-      0
-    );
-    if (
-      filterPosyandu === "Semua" &&
-      sumFromPosyandu === 0 &&
-      totalBalitaApi !== null
-    ) {
-      return totalBalitaApi;
-    }
-    return sumFromPosyandu;
-  }, [posyanduTampil, filterPosyandu, totalBalitaApi]);
+    return posyanduTampil.reduce((acc, item) => acc + item.totalBalita, 0);
+  }, [posyanduTampil]);
 
   const totalNormal = posyanduTampil.reduce(
     (acc, item) => acc + item.normal,
@@ -331,28 +323,12 @@ export default function AdminDashboardPage() {
     totalBalita > 0 ? ((totalStunting / totalBalita) * 100).toFixed(1) : "0.0";
 
   const sebaranStatusGizi = useMemo(() => {
-    const isFiltered = filterPosyandu !== "Semua";
     const counts: Record<StatusGizi, number> = {
-      normal:
-        !isFiltered && apiSebaran?.normal !== undefined
-          ? Number(apiSebaran.normal)
-          : totalNormal,
-      stunting:
-        !isFiltered && apiSebaran?.stunting !== undefined
-          ? Number(apiSebaran.stunting)
-          : totalStunting,
-      wasting:
-        !isFiltered && apiSebaran?.wasting !== undefined
-          ? Number(apiSebaran.wasting)
-          : totalWasting,
-      underweight:
-        !isFiltered && apiSebaran?.underweight !== undefined
-          ? Number(apiSebaran.underweight)
-          : totalUnderweight,
-      overweight:
-        !isFiltered && apiSebaran?.overweight !== undefined
-          ? Number(apiSebaran.overweight)
-          : totalOverweight,
+      normal: totalNormal,
+      stunting: totalStunting,
+      wasting: totalWasting,
+      underweight: totalUnderweight,
+      overweight: totalOverweight,
     };
 
     const totalSebaran =
@@ -421,8 +397,6 @@ export default function AdminDashboardPage() {
       },
     ];
   }, [
-    filterPosyandu,
-    apiSebaran,
     totalNormal,
     totalStunting,
     totalWasting,
@@ -701,7 +675,7 @@ export default function AdminDashboardPage() {
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900">
-                          {item.jumlah} data
+                          {item.jumlah} anak
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.badgeClass}`}

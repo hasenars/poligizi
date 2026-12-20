@@ -484,10 +484,87 @@ export default function KaderJadwalPage() {
   }
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900">
-      <SidebarKader />
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F8FAFC] text-slate-900 print:min-h-0 print:bg-white">
+      <div className="print:hidden">
+        <SidebarKader />
+      </div>
 
-      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10">
+      {/* Lembar SOP khusus cetak (hanya muncul saat print/save PDF) */}
+      <article className="hidden p-8 text-slate-900 print:block">
+        <div className="border-b-2 border-[#00A896] pb-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#008f80]">
+            PoliGizi — Dokumen Operasional Posyandu
+          </p>
+          <h1 className="mt-1 text-2xl font-bold">
+            SOP Penimbangan Balita &amp; Pencegahan Stunting
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Unit: <strong>{unitAktif}</strong> · Target Sasaran:{" "}
+            <strong>{totalTargetBalita} Balita</strong> · Petugas Kader:{" "}
+            <strong>{totalPetugas} Kader</strong>
+          </p>
+          {jadwalTerdekat && (
+            <p className="mt-1 text-xs text-slate-500">
+              Jadwal Acuan: {jadwalTerdekat.judul} ({jadwalTerdekat.hari},{" "}
+              {formatTanggalSingkat(jadwalTerdekat.tanggal_kegiatan)},{" "}
+              {jadwalTerdekat.waktu} — {jadwalTerdekat.lokasi})
+            </p>
+          )}
+        </div>
+
+        <section className="mt-6 space-y-3 text-sm">
+          <h2 className="text-base font-bold">1. Persiapan &amp; Kalibrasi Alat</h2>
+          <ol className="list-decimal space-y-1.5 pl-5">
+            <li>
+              Pastikan timbangan digital/dacin dan alat ukur panjang/tinggi badan
+              (infantometer/stadiometer) dalam kondisi bersih, rata, dan
+              terkalibrasi.
+            </li>
+            <li>
+              Siapkan form pencatatan, Buku KIA/KMS, serta akses akun kader ke
+              portal PoliGizi.
+            </li>
+            <li>
+              Koordinasikan pembagian tugas meja pendaftaran, penimbangan,
+              pencatatan Z-Score, dan PMT bersama bidan pendamping.
+            </li>
+          </ol>
+
+          <h2 className="pt-3 text-base font-bold">
+            2. Pelaksanaan &amp; Input Sistem
+          </h2>
+          <ol className="list-decimal space-y-1.5 pl-5">
+            <li>
+              Timbang balita dengan pakaian seminimal mungkin; ukur panjang/tinggi
+              badan, lingkar kepala, dan LILA sesuai usia.
+            </li>
+            <li>
+              Input hasil pengukuran ke menu <strong>Penimbangan</strong> agar
+              sistem menghitung Z-Score dan klasifikasi status gizi.
+            </li>
+            <li>
+              Pantau notifikasi dan daftar kasus berisiko (stunting, wasting,
+              underweight, overweight).
+            </li>
+          </ol>
+
+          <h2 className="pt-3 text-base font-bold">
+            3. Tindak Lanjut &amp; Edukasi Orang Tua
+          </h2>
+          <ol className="list-decimal space-y-1.5 pl-5">
+            <li>
+              Berikan konseling gizi, anjuran MPASI, dan jadwal kontrol lanjutan
+              kepada orang tua.
+            </li>
+            <li>
+              Rujuk balita dengan indikasi risiko berat ke Puskesmas/bidan desa
+              dan catat rencana PMT.
+            </li>
+          </ol>
+        </section>
+      </article>
+
+      <main className="w-full min-w-0 px-4 pt-5 pb-24 sm:px-6 lg:pl-[19rem] lg:pr-8 lg:pt-7 lg:pb-10 print:hidden">
         <div className="mx-auto w-full max-w-7xl min-w-0 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-4 py-3 shadow-2xs sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-medium text-slate-400">
@@ -501,7 +578,7 @@ export default function KaderJadwalPage() {
               <span>Operasional</span>
               <span>/</span>
               <span className="font-semibold text-slate-700">
-                Jadwal & Agenda
+                Jadwal &amp; Agenda
               </span>
             </div>
 
@@ -518,7 +595,7 @@ export default function KaderJadwalPage() {
           <div className="flex flex-col gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs sm:p-6 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                Jadwal & Agenda Posyandu
+                Jadwal &amp; Agenda Posyandu
               </h1>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                 Atur jadwal kegiatan Posyandu tersimpan di database dan
@@ -659,7 +736,7 @@ export default function KaderJadwalPage() {
                     Panduan Operasional
                   </span>
                   <h2 className="mt-1.5 text-sm font-bold text-slate-900 sm:text-base">
-                    SOP Penimbangan Balita & Pencegahan Stunting
+                    SOP Penimbangan Balita &amp; Pencegahan Stunting
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
                     Pastikan alat ukur BB/TB dikalibrasi sebelum kegiatan dimulai
@@ -872,7 +949,7 @@ export default function KaderJadwalPage() {
       </main>
 
       {modalTerbuka && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-2xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-2xs print:hidden">
           <div className="w-full max-w-md rounded-2xl border border-slate-100 bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">
