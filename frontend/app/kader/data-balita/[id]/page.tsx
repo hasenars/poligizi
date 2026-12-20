@@ -1,6 +1,6 @@
 'use client';
-export const instant = false;
-import { useEffect, useState } from 'react';
+
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Bell, CalendarDays, HeartPulse } from 'lucide-react';
@@ -12,7 +12,7 @@ import {
   readKaderPenimbangan,
 } from '../data';
 
-export default function DetailBalitaKaderPage() {
+function DetailBalitaContent() {
   const { id } = useParams<{ id: string }>();
   const [balita, setBalita] = useState<KaderBalita | null>(null);
   const [riwayat, setRiwayat] = useState<KaderPenimbanganRecord[]>([]);
@@ -261,5 +261,19 @@ export default function DetailBalitaKaderPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function DetailBalitaKaderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F9FAFB] text-sm text-slate-500">
+          Memuat data balita...
+        </div>
+      }
+    >
+      <DetailBalitaContent />
+    </Suspense>
   );
 }
